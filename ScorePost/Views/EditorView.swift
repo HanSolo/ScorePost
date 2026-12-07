@@ -1,0 +1,145 @@
+//
+//  EditorView.swift
+//  ScorePost
+//
+
+import SwiftUI
+import SwiftData
+import PhotosUI
+
+
+enum TeamSide: String, Identifiable {
+    case home, away
+    var id: String { rawValue }
+    var title: String { self == .home ? "Home team" : "Opponent" }
+}
+
+
+/// One sheet at a time (several .sheet modifiers on one view are unreliable in SwiftUI).
+enum EditorSheet: Identifiable {
+    case team(TeamSide)
+    case mask
+
+    var id: String {
+        switch self {
+            case .team(let side) : return "team-\(side.rawValue)"
+            case .mask           : return "mask"
+        }
+    }
+}
+
+
+struct EditorView: View {
+    @Query(sort: \MaskItem.name) private var masks: [MaskItem]
+    @Query(sort: \Team.name) private var teams: [Team]
+
+    @State private var project      = EditorProject()
+    @State private var photoItem    : PhotosPickerItem?
+    @State private var sheet        : EditorSheet?
+    @State private var showSafeZone = false
+    @State private var saving       = false
+    @State private var message      : String?
+    @AppStorage("exportAsJPEG") private var exportAsJPEG = false
+
+    private var templateBinding: Binding<UUID> {
+        Binding(get: { project.template.id },
+                set: { id in
+                    if let template = TemplateStore.shared.templates.first(where: { $0.id == id }) {
+                        project.select(template: template)
+                    }
+                })
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Template", selection: templateBinding) {
+                    ForEach(TemplateStore.shared.templates) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+
+                PreviewArea(project: project, showSafeZone: showSafeZone)
+                    .padding(.horizontal, 8)
+
+                Divider()
+
+                ControlsPanel(project: project,
+                              photoItem: $photoItem,
+                              showSafeZone: $showSafeZone,
+                              exportAsJPEG: $exportAsJPEG,
+                              pickTeam: { sheet = .team($0) },
+                              pickMask: { sheet = .mask })
+            }
+            .navigationTitle("ScorePost")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await save() } } label: {
+                        Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(saving)
+                }
+            }
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                    case .team(let side):
+                        TeamPickerSheet(side: side) { team in
+                            if side == .home { project.selectHomeTeam(team) } else { project.selectAwayTeam(team) }
+                        }
+                    case .mask:
+                        MaskPickerSheet(current: project.maskChoice) { choice in
+                            project.selectMask(choice)
+                        }
+                }
+            }
+            // Overlays can be renamed, resized or deleted in the Library: pick up the changes.
+            .onAppear {
+                project.refreshMasks(masks)
+                project.restoreTeams(teams)
+            }
+            .onChange(of: teams.map(\.id)) { _, _ in project.restoreTeams(teams) }
+            .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task { await loadPhoto(item) }
+            }
+            .alert("ScorePost", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(message ?? "")
+            }
+        }
+    }
+
+    private func loadPhoto(_ item: PhotosPickerItem) async {
+        defer { photoItem = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            message = "The photo could not be loaded."
+            return
+        }
+        // 3200 px is plenty for a 1080 px export and still allows 8x zoom into a crop.
+        let image = await Task.detached(priority: .userInitiated) {
+            ImageLoader.downsampled(data: data, maxPixel: 3200)
+        }.value
+        if let image { project.setPhoto(image) } else { message = "The photo could not be decoded." }
+    }
+
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        guard let image = ExportRenderer.render(project) else {
+            message = "Rendering failed."
+            return
+        }
+        do {
+            try await PhotoSaver.save(image, asJPEG: exportAsJPEG)
+            let w = image.cgImage?.width  ?? 0
+            let h = image.cgImage?.height ?? 0
+            message = "Saved to Photos (\(w)×\(h))."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}

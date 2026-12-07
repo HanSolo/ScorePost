@@ -1,0 +1,63 @@
+//
+//  TextLayoutStore.swift
+//  ScorePost
+//
+//  Remembers where the user dragged texts and logos. Offsets are fractions of the canvas,
+//  so they work at any export size.
+//
+//  - Halftime/final: key "<post kind>|<format>|<target>"      (TextLayoutStore)
+//  - Game day:       per home team, because the layout is fitted to that team's photo (GameDaySetupStore)
+//
+
+import Foundation
+
+
+struct SlotOffset: Codable, Hashable {
+    var dx : Double = 0
+    var dy : Double = 0
+}
+
+
+enum TextLayoutStore {
+    private static let key = "ScorePost.textOffsets"
+
+    static func load() -> [String: SlotOffset] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let offsets = try? JSONDecoder().decode([String: SlotOffset].self, from: data) else { return [:] }
+        return offsets
+    }
+
+    static func save(_ offsets: [String: SlotOffset]) {
+        if let data = try? JSONEncoder().encode(offsets) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+
+/// Everything of a game day post that belongs to one home team.
+struct GameDaySetup: Codable, Equatable {
+    /// Logos side by side (false) or stacked with the "vs" in between (true).
+    var logosVertical : Bool                  = false
+    var address       : String                = ""
+    /// Key "<format>|<target>".
+    var offsets       : [String: SlotOffset]  = [:]
+}
+
+
+enum GameDaySetupStore {
+    private static let key = "ScorePost.gameDaySetups"
+
+    /// Keyed by the home team id ("none" while no team is chosen).
+    static func load() -> [String: GameDaySetup] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let setups = try? JSONDecoder().decode([String: GameDaySetup].self, from: data) else { return [:] }
+        return setups
+    }
+
+    static func save(_ setups: [String: GameDaySetup]) {
+        if let data = try? JSONEncoder().encode(setups) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}

@@ -1,0 +1,272 @@
+//
+//  SampleTemplates.swift
+//  ScorePost
+//
+//  Built-in templates and the layout engine. Logos and scores are always placed inside a
+//  "content box" (a rectangle of the canvas), either as one row (horizontal) or as a column
+//  (vertical, left or right). The built-in templates use a default box per format; an
+//  imported overlay brings its own box.
+//
+
+import Foundation
+import CoreGraphics
+
+
+enum SampleTemplates {
+    static let halftimeID = UUID(uuidString: "6D1B1D52-0001-4A5E-9B1A-5C0A5E5C0001")!
+    static let finalID    = UUID(uuidString: "6D1B1D52-0002-4A5E-9B1A-5C0A5E5C0002")!
+    static let gameDayID  = UUID(uuidString: "6D1B1D52-0003-4A5E-9B1A-5C0A5E5C0003")!
+
+    /// Stable slot ids. The layout is recomputed whenever the project changes; random ids
+    /// would make SwiftUI rebuild every slot view on every pinch/drag frame.
+    private static let slotIDs: [SlotKind: UUID] = Dictionary(uniqueKeysWithValues: SlotKind.allCases.map { ($0, UUID()) })
+
+    static var halftime: Template {
+        Template(id: halftimeID, name: "Halftime", kind: .halftime, defaultTitle: "HALFTIME",
+                 variants: CanvasFormat.allCases.map { TemplateVariant(format: $0, mask: .generated, slots: scoreSlots($0)) })
+    }
+
+    static var final: Template {
+        Template(id: finalID, name: "Final", kind: .final, defaultTitle: "FINAL",
+                 variants: CanvasFormat.allCases.map { TemplateVariant(format: $0, mask: .generated, slots: scoreSlots($0)) })
+    }
+
+    static var gameDay: Template {
+        Template(id: gameDayID, name: "Game Day", kind: .gameDay, defaultTitle: "GAME DAY",
+                 variants: CanvasFormat.allCases.map { TemplateVariant(format: $0, mask: .generated, slots: gameDaySlots($0)) })
+    }
+
+    static var all: [Template] { [halftime, final, gameDay] }
+
+
+    // MARK: - Layouts
+
+    private static func slot(_ kind: SlotKind, _ rect: CGRect, in size: CGSize, style: SlotStyle = SlotStyle()) -> Slot {
+        Slot(id: slotIDs[kind] ?? UUID(), kind: kind, rect: NormalizedRect(px: rect, in: size), style: style)
+    }
+
+    /// Default content box of the built-in layouts.
+    nonisolated static func defaultBox(_ f: CanvasFormat, orientation: LayoutOrientation) -> NormalizedRect {
+        let size = f.size
+        let W    = size.width
+        let H    = size.height
+        switch orientation {
+            case .horizontal:
+                let band = bandMetrics(f, atTop: false)
+                let rect = CGRect(x: W * 0.06, y: band.top + band.height * 0.10, width: W * 0.88, height: band.height * 0.90)
+                return NormalizedRect(px: rect, in: size)
+            case .horizontalTop:
+                let band = bandMetrics(f, atTop: true)
+                let rect = CGRect(x: W * 0.06, y: band.top, width: W * 0.88, height: band.height * 0.90)
+                return NormalizedRect(px: rect, in: size)
+            case .verticalLeft:
+                return NormalizedRect(px: CGRect(x: W * 0.04, y: H * 0.12, width: W * 0.26, height: H * 0.76), in: size)
+            case .verticalRight:
+                return NormalizedRect(px: CGRect(x: W * 0.70, y: H * 0.12, width: W * 0.26, height: H * 0.76), in: size)
+        }
+    }
+
+    private nonisolated static func bandMetrics(_ f: CanvasFormat, atTop: Bool) -> (top: CGFloat, height: CGFloat) {
+        let W = f.size.width
+        let H = f.size.height
+        let bandH = min(H * 0.30, W * 0.38)
+        return (atTop ? H * 0.04 : H - bandH - H * 0.04, bandH)
+    }
+
+    /// Logos and scores of a halftime/final post.
+    /// - box: area to use (an imported overlay brings its own); nil = built-in default.
+    /// The title is placed next to the scores; it can be switched off when the overlay already carries the text.
+    static func scoreSlots(_ f: CanvasFormat, orientation: LayoutOrientation = .horizontal, box: NormalizedRect? = nil,
+                           options: LayoutOptions = LayoutOptions()) -> [Slot] {
+        let size = f.size
+        let b    = (box ?? defaultBox(f, orientation: orientation)).rect(in: size)
+
+        var slots = orientation.isHorizontal ? horizontalSlots(in: b, size: size, options: options)
+                                               : verticalSlots(in: b, size: size, options: options)
+
+        if options.showTitle, let score = slots.first(where: { $0.kind == .homeScore }) {
+            var style  = SlotStyle()
+            style.fontScale = 0.85
+            style.strokeHex = nil
+
+            // Built-in layouts use the page margins, an imported overlay's box its own width
+            let margin = size.width * 0.06
+            var x = box == nil ? margin : b.minX
+            var w = box == nil ? size.width - 2 * margin : b.width
+            var titleH = size.height * 0.05
+            let y: CGFloat
+
+            switch orientation {
+                case .horizontal:
+                    // Right above the digits
+                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: false).height * 0.30)
+                    let sr = score.rect.rect(in: size)
+                    y = sr.minY + sr.height * 0.12 - size.width * 0.006 - titleH
+                case .horizontalTop:
+                    // Right below the digits
+                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: true).height * 0.30)
+                    let sr = score.rect.rect(in: size)
+                    y = sr.maxY - sr.height * 0.12 + size.width * 0.006
+                case .verticalLeft, .verticalRight:
+                    // Above the column
+                    x = b.minX
+                    w = b.width
+                    y = max(0, b.minY - titleH - size.height * 0.005)
+            }
+            slots.insert(slot(.title, CGRect(x: x, y: y, width: w, height: titleH), in: size, style: style), at: 0)
+        }
+        return slots
+    }
+
+    /// One row: [home logo] [home score] [away score] [away logo]. Without logos the scores use the whole width.
+    private static func horizontalSlots(in b: CGRect, size: CGSize, options: LayoutOptions) -> [Slot] {
+        var logo   : CGFloat = 0
+        var gap    : CGFloat = 0                     // air between logo and score
+        if let preset = options.logos {
+            logo = min(b.height * CGFloat(preset.rowHeight), b.width * CGFloat(preset.rowWidth))
+            gap  = b.width * 0.05
+        }
+        let sepGap : CGFloat = options.separator ? b.width * 0.03 : 0
+        let free   : CGFloat = b.width - 2 * logo - 2 * gap - sepGap
+        let scoreW : CGFloat = max(1, free / 2)
+        let scoreH = b.height * 0.89
+        let cy     = b.midY
+
+        var slots: [Slot] = []
+        if options.logos != nil {
+            slots.append(slot(.homeLogo, CGRect(x: b.minX, y: cy - logo / 2, width: logo, height: logo), in: size))
+        }
+        slots.append(slot(.homeScore, CGRect(x: b.minX + logo + gap, y: cy - scoreH / 2, width: scoreW, height: scoreH), in: size))
+        slots.append(slot(.awayScore, CGRect(x: b.maxX - logo - gap - scoreW, y: cy - scoreH / 2, width: scoreW, height: scoreH), in: size))
+        if options.logos != nil {
+            slots.append(slot(.awayLogo, CGRect(x: b.maxX - logo, y: cy - logo / 2, width: logo, height: logo), in: size))
+        }
+        if options.separator {
+            let t = max(2, size.width * 0.004)
+            slots.append(slot(.separator, CGRect(x: b.midX - t / 2, y: cy - scoreH * 0.30, width: t, height: scoreH * 0.60),
+                              in: size, style: separatorStyle))
+        }
+        return slots
+    }
+
+    private static var separatorStyle: SlotStyle {
+        var style       = SlotStyle()
+        style.strokeHex = nil
+        return style
+    }
+
+    /// One column: home logo, home score, away score, away logo (same order as the horizontal row).
+    private static func verticalSlots(in b: CGRect, size: CGSize, options: LayoutOptions) -> [Slot] {
+        let gap : CGFloat = b.height * 0.03       // air between the items
+        var logo  : CGFloat = 0
+        var gaps  : CGFloat = 1
+        if let preset = options.logos {
+            logo = min(b.width * 0.78, b.height * 0.20 * CGFloat(preset.columnScale))
+            gaps = 3
+        }
+        let free   : CGFloat = b.height - 2 * logo - gaps * gap
+        let scoreH : CGFloat = max(1, free / 2)
+
+        var slots: [Slot] = []
+        var y = b.minY
+        if options.logos != nil {
+            slots.append(slot(.homeLogo, CGRect(x: b.midX - logo / 2, y: y, width: logo, height: logo), in: size))
+            y += logo + gap
+        }
+        slots.append(slot(.homeScore, CGRect(x: b.minX, y: y, width: b.width, height: scoreH), in: size))
+        let homeScoreBottom = y + scoreH
+        y += scoreH + gap
+        slots.append(slot(.awayScore, CGRect(x: b.minX, y: y, width: b.width, height: scoreH), in: size))
+        y += scoreH + gap
+        if options.logos != nil {
+            slots.append(slot(.awayLogo, CGRect(x: b.midX - logo / 2, y: y, width: logo, height: logo), in: size))
+        }
+        if options.separator {
+            let t = max(2, size.width * 0.004)
+            slots.append(slot(.separator, CGRect(x: b.minX + b.width * 0.20, y: homeScoreBottom + gap / 2 - t / 2,
+                                                 width: b.width * 0.60, height: t), in: size, style: separatorStyle))
+        }
+        return slots
+    }
+
+    /// Title on top, two logos with "vs" in between (side by side or stacked), date/time and address below.
+    /// Without logos (and without "vs") the date and address move up into the free space.
+    static func gameDaySlots(_ f: CanvasFormat, vertical: Bool = false, options: LayoutOptions = LayoutOptions()) -> [Slot] {
+        let size      = f.size
+        let W         = size.width
+        let H         = size.height
+        let margin    = W * 0.06
+        let landscape = f == .landscape
+        let dateH     = H * (landscape ? 0.06 : 0.05)     // one row; date and time are two rows
+        let blockH    = 2 * dateH
+        let addrH     = H * (landscape ? 0.05 : 0.045)
+
+        var plain        = SlotStyle()
+        plain.strokeHex  = nil
+        var versus       = SlotStyle()
+        versus.fontScale = 0.85
+
+        var slots: [Slot] = []
+
+        if !vertical {
+            let preset = options.logos ?? .medium
+            let logo   : CGFloat = min(W * CGFloat(preset.gameDayWidth), H * CGFloat(preset.gameDayHeight))
+            let gap    : CGFloat = W * CGFloat(preset.gameDayGap)   // room for the "vs" between the logos
+            let titleH = H * (landscape ? 0.18 : 0.11)
+            let titleY = H * 0.08
+            let logoY  = H * 0.33
+            var dateY  = logoY + logo + H * 0.05
+            if options.logos == nil { dateY = logoY + logo / 2 - blockH / 2 }
+            let addrY  = dateY + blockH + H * 0.012
+
+            if options.showTitle {
+                slots.append(slot(.title, CGRect(x: margin, y: titleY, width: W - 2 * margin, height: titleH), in: size))
+            }
+            if options.logos != nil {
+                slots.append(slot(.homeLogo, CGRect(x: W / 2 - gap / 2 - logo, y: logoY, width: logo, height: logo), in: size))
+                slots.append(slot(.versus,   CGRect(x: W / 2 - gap / 2, y: logoY + logo * 0.30, width: gap, height: logo * 0.40), in: size, style: versus))
+                slots.append(slot(.awayLogo, CGRect(x: W / 2 + gap / 2, y: logoY, width: logo, height: logo), in: size))
+            }
+            if options.showDateTime {
+                slots.append(slot(.dateTime, CGRect(x: margin, y: dateY, width: W - 2 * margin, height: dateH), in: size, style: plain))
+                slots.append(slot(.time,     CGRect(x: margin, y: dateY + dateH, width: W - 2 * margin, height: dateH), in: size, style: plain))
+            }
+            if options.showAddress {
+                slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))
+            }
+            return slots
+        }
+
+        // Stacked: home logo, "vs", away logo in one column
+        let preset = options.logos ?? .medium
+        let titleY = H * 0.05
+        let titleH = H * (landscape ? 0.16 : 0.09)
+        let top    = titleY + titleH + H * 0.025
+        let g      = H * 0.015
+        let room   : CGFloat = (H * 0.78 - top - 2 * g) / 2.4
+        let logo   : CGFloat = min(W * CGFloat(preset.gameDayWidth), room)
+        let vsH    = logo * 0.40
+        let colH   = 2 * logo + vsH + 2 * g
+        var dateY  = top + colH + H * 0.03
+        if options.logos == nil { dateY = top + colH / 2 - blockH / 2 }
+        let addrY  = dateY + blockH + H * 0.012
+        let x      = W / 2 - logo / 2
+
+        if options.showTitle {
+            slots.append(slot(.title, CGRect(x: margin, y: titleY, width: W - 2 * margin, height: titleH), in: size))
+        }
+        if options.logos != nil {
+            slots.append(slot(.homeLogo, CGRect(x: x, y: top, width: logo, height: logo), in: size))
+            slots.append(slot(.versus,   CGRect(x: x, y: top + logo + g, width: logo, height: vsH), in: size, style: versus))
+            slots.append(slot(.awayLogo, CGRect(x: x, y: top + logo + g + vsH + g, width: logo, height: logo), in: size))
+        }
+        if options.showDateTime {
+            slots.append(slot(.dateTime, CGRect(x: margin, y: dateY, width: W - 2 * margin, height: dateH), in: size, style: plain))
+            slots.append(slot(.time,     CGRect(x: margin, y: dateY + dateH, width: W - 2 * margin, height: dateH), in: size, style: plain))
+        }
+        if options.showAddress {
+            slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))
+        }
+        return slots
+    }
+}

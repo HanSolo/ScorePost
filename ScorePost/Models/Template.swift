@@ -1,0 +1,174 @@
+//
+//  Template.swift
+//  ScorePost
+//
+//  A template describes WHAT goes WHERE for each canvas format. It is pure data
+//  (Codable), so user-made templates can later be stored/exported as JSON.
+//
+
+import Foundation
+import CoreGraphics
+
+
+/// Rectangle in 0...1 coordinates relative to the canvas, so the same slot
+/// renders correctly at 1080 px or at 2160 px.
+nonisolated struct NormalizedRect: Codable, Hashable {
+    var x      : Double
+    var y      : Double
+    var width  : Double
+    var height : Double
+
+    init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+
+    init(px rect: CGRect, in size: CGSize) {
+        self.x      = rect.minX   / size.width
+        self.y      = rect.minY   / size.height
+        self.width  = rect.width  / size.width
+        self.height = rect.height / size.height
+    }
+
+    func rect(in size: CGSize) -> CGRect {
+        CGRect(x: x * size.width, y: y * size.height, width: width * size.width, height: height * size.height)
+    }
+}
+
+
+enum SlotKind: String, Codable, CaseIterable {
+    case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator
+
+    var isScore: Bool { self == .homeScore || self == .awayScore }
+    var isLogo : Bool { self == .homeLogo  || self == .awayLogo  }
+    /// What the user drags in the preview when this slot is touched. The logos and the "vs" of a
+    /// game day post move together as one group (logos of halftime/final are part of the score layout).
+    func moveTarget(isGameDay: Bool) -> MoveTarget? {
+        switch self {
+            case .title    : return .title
+            case .dateTime, .time : return .dateTime
+            case .address  : return .address
+            case .homeLogo, .awayLogo, .versus : return isGameDay ? .logoGroup : nil
+            default        : return nil
+        }
+    }
+}
+
+
+/// Three presets for the size of the team logos.
+nonisolated enum LogoSize: String, Codable, CaseIterable, Identifiable {
+    case small, medium, large
+
+    var id: String { rawValue }
+
+    private func pick(_ small: Double, _ medium: Double, _ large: Double) -> Double {
+        switch self {
+            case .small  : return small
+            case .medium : return medium
+            case .large  : return large
+        }
+    }
+
+    var title: String {
+        switch self {
+            case .small  : return "Small"
+            case .medium : return "Medium"
+            case .large  : return "Large"
+        }
+    }
+
+    /// Row layout (horizontal): logo = min(box height * h, box width * w)
+    var rowHeight: Double { pick(0.50, 0.80, 1.00) }
+    var rowWidth : Double { pick(0.12, 0.19, 0.24) }
+    /// Column layout (vertical): multiplies the default logo height
+    var columnScale: Double { pick(0.6, 1.0, 1.2) }
+    /// Game day: logo edge as a fraction of the canvas width / height, and the room between the two logos
+    var gameDayWidth : Double { pick(0.20, 0.30, 0.36) }
+    var gameDayHeight: Double { pick(0.20, 0.30, 0.36) }
+    var gameDayGap   : Double { pick(0.20, 0.20, 0.14) }
+}
+
+
+/// What the layout engine should put on the canvas.
+nonisolated struct LayoutOptions {
+    /// Thin line between the two scores.
+    var separator : Bool      = false
+    /// nil = no team logos.
+    var logos     : LogoSize? = .medium
+    /// Title text ("FINAL", "GAME DAY" ...). Only the built-in layouts have one.
+    var showTitle : Bool      = true
+    /// Game day: date/time rows and the address line.
+    var showDateTime : Bool   = true
+    var showAddress  : Bool   = true
+}
+
+
+/// Something the user can move in the preview.
+enum MoveTarget: String, Codable, CaseIterable, Identifiable {
+    case title, dateTime, address, logoGroup
+    var id: String { rawValue }
+}
+
+
+struct SlotStyle: Codable, Hashable {
+    var fillHex     : String  = "#FFFFFF"
+    var strokeHex   : String? = "#000000"
+    /// Outline width as a fraction of the font size.
+    var strokeWidth : Double  = 0.035
+    /// Font size as a fraction of the slot height (text shrinks to fit the width).
+    var fontScale   : Double  = 0.9
+}
+
+
+struct Slot: Codable, Identifiable, Hashable {
+    var id    : UUID = UUID()
+    var kind  : SlotKind
+    var rect  : NormalizedRect
+    var style : SlotStyle = SlotStyle()
+}
+
+
+enum MaskSource: Codable, Hashable {
+    /// No mask layer.
+    case none
+    /// Drawn by the app from the slot layout (built-in templates).
+    case generated
+    /// PNG with transparency in Application Support/Masks (custom masks, later).
+    case file(String)
+}
+
+
+struct TemplateVariant: Codable, Hashable {
+    var format      : CanvasFormat
+    var mask        : MaskSource
+    var slots       : [Slot]
+    /// Only used to draw the built-in (generated) mask in the right direction.
+    var orientation : LayoutOrientation = .horizontal
+
+    /// Describes the slot geometry without the (random) slot ids. Used as cache key for generated masks.
+    var layoutKey: String {
+        slots.map { (slot: Slot) -> String in
+            let r = slot.rect
+            return "\(slot.kind.rawValue):" + String(format: "%.4f,%.4f,%.4f,%.4f", r.x, r.y, r.width, r.height)
+        }.joined(separator: "|")
+    }
+}
+
+
+enum TemplateKind: String, Codable {
+    case halftime, final, gameDay
+}
+
+
+struct Template: Codable, Identifiable, Hashable {
+    var id           : UUID
+    var name         : String
+    var kind         : TemplateKind
+    var defaultTitle : String
+    var variants     : [TemplateVariant]
+
+    func variant(for format: CanvasFormat) -> TemplateVariant? {
+        variants.first { $0.format == format }
+    }
+
+    var formats: [CanvasFormat] { variants.map(\.format) }
+}

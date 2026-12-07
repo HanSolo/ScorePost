@@ -1,0 +1,161 @@
+//
+//  PreviewArea.swift
+//  ScorePost
+//
+//  Shows the canvas scaled to fit and lets the user pan (drag), zoom (pinch) and
+//  reset (double tap) the photo underneath the mask.
+//
+
+import SwiftUI
+
+
+struct PreviewArea: View {
+    let project      : EditorProject
+    let showSafeZone : Bool
+
+    @State private var gestureBase: PhotoTransform?
+    @State private var textDrag: (target: MoveTarget, base: SlotOffset)?
+
+    var body: some View {
+        GeometryReader { geo in
+            let size  = project.format.size
+            let scale = max(0.01, min(geo.size.width / size.width, geo.size.height / size.height))
+
+            ZStack(alignment: .topLeading) {
+                CanvasView(project: project)
+                    .scaleEffect(scale, anchor: .topLeading)
+
+                if project.textEditing {
+                    ForEach(project.movableItems) { item in
+                        let r = item.rect.rect(in: size)
+                        // The frame being dragged is solid, so it is clear what moves
+                        let active = textDrag?.target == item.target
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Color.orange.opacity(textDrag == nil || active ? 1 : 0.35),
+                                          style: active ? StrokeStyle(lineWidth: 2.5)
+                                                        : StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                            .frame(width: r.width * scale, height: r.height * scale)
+                            .offset(x: r.minX * scale, y: r.minY * scale)
+                    }
+                    .allowsHitTesting(false)
+
+                    // Center guides, only while an item is exactly centered
+                    if project.snapGuide.vertical {
+                        Rectangle().fill(Color.cyan)
+                            .frame(width: 1.5, height: size.height * scale)
+                            .offset(x: size.width * scale / 2 - 0.75)
+                            .allowsHitTesting(false)
+                    }
+                    if project.snapGuide.horizontal {
+                        Rectangle().fill(Color.cyan)
+                            .frame(width: size.width * scale, height: 1.5)
+                            .offset(y: size.height * scale / 2 - 0.75)
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                if showSafeZone, let crop = project.format.gridCropWidth {
+                    let bar = (size.width - crop) / 2 * scale
+                    HStack(spacing: 0) {
+                        Rectangle().fill(.black.opacity(0.5)).frame(width: bar)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(.black.opacity(0.5)).frame(width: bar)
+                    }
+                    .frame(width: size.width * scale, height: size.height * scale)
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(width: size.width * scale, height: size.height * scale, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                if project.textEditing {
+                    project.resetOffsets()
+                } else {
+                    project.transform = PhotoTransform()
+                    project.commitTransform()
+                }
+            }
+            .gesture(photoGesture(previewScale: scale))
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+    }
+
+    /// Drag + pinch in one gesture, so both can change the transform without fighting each other.
+    private func photoGesture(previewScale s: CGFloat) -> some Gesture {
+        DragGesture()
+            .simultaneously(with: MagnifyGesture())
+            .onChanged { value in
+                if project.textEditing {
+                    dragText(value.first, previewScale: s)
+                    return
+                }
+                guard let photo = project.photo else { return }
+                let canvas = project.format.size
+                let base   = gestureBase ?? project.transform
+                gestureBase = base
+
+                // Zoom, keeping the point under the pinch fixed
+                var t        = base
+                t.scale      = base.scale * (value.second?.magnification ?? 1)
+                t.scale      = min(max(t.scale, 1), PhotoTransform.maxScale)
+                let d0       = base.displaySize(photoSize: photo.size, canvas: canvas)
+                let d1       = t.displaySize(photoSize: photo.size, canvas: canvas)
+                let anchor   = value.second?.startAnchor ?? .center
+                let ax       = (anchor.x - 0.5) * canvas.width
+                let ay       = (anchor.y - 0.5) * canvas.height
+                var cx       = base.center.x + ax / d0.width  - ax / d1.width
+                var cy       = base.center.y + ay / d0.height - ay / d1.height
+
+                // Pan (screen points -> canvas pixels -> photo fraction)
+                let drag = value.first?.translation ?? .zero
+                cx -= drag.width  / s / d1.width
+                cy -= drag.height / s / d1.height
+
+                t.center          = CGPoint(x: cx, y: cy)
+                project.transform = t.clamped(photoSize: photo.size, canvas: canvas)
+            }
+            .onEnded { _ in
+                if textDrag != nil {
+                    project.commitOffsets()
+                    project.endMove()
+                    textDrag = nil
+                }
+                gestureBase = nil
+                project.commitTransform()
+            }
+    }
+
+    /// Moves the text nearest to where the finger touched down.
+    private func dragText(_ drag: DragGesture.Value?, previewScale s: CGFloat) {
+        guard let drag else { return }
+        let canvas = project.format.size
+
+        if textDrag == nil {
+            let p = CGPoint(x: drag.startLocation.x / s, y: drag.startLocation.y / s)
+            let items   = project.movableItems
+            // Touching inside frames: the smallest one wins (a text over a big logo group, an address next
+            // to the date). Touching outside all frames: the nearest one.
+            let inside  = items.filter { $0.rect.rect(in: canvas).contains(p) }
+            let smallest = inside.min { area($0.rect.rect(in: canvas)) < area($1.rect.rect(in: canvas)) }
+            let nearest  = smallest ?? items.min { distance(p, to: $0.rect.rect(in: canvas)) < distance(p, to: $1.rect.rect(in: canvas)) }
+            guard let target = nearest?.target else { return }
+            textDrag = (target, project.offset(for: target))
+            project.beginMove(target)
+        }
+        guard let active = textDrag else { return }
+
+        var o = active.base
+        o.dx += Double(drag.translation.width  / s / canvas.width)
+        o.dy += Double(drag.translation.height / s / canvas.height)
+        project.setOffset(o, for: active.target)
+    }
+
+    private func area(_ r: CGRect) -> CGFloat { r.width * r.height }
+
+    private func distance(_ p: CGPoint, to r: CGRect) -> CGFloat {
+        let dx = max(r.minX - p.x, 0, p.x - r.maxX)
+        let dy = max(r.minY - p.y, 0, p.y - r.maxY)
+        return hypot(dx, dy)
+    }
+}
