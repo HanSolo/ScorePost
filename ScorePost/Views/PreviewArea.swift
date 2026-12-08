@@ -46,6 +46,19 @@ struct PreviewArea: View {
                             .offset(x: size.width * scale / 2 - 0.75)
                             .allowsHitTesting(false)
                     }
+                    // Lines where the dragged item lines up with another item
+                    ForEach(project.snapGuide.linesX, id: \.self) { x in
+                        Rectangle().fill(Color.pink)
+                            .frame(width: 1.5, height: size.height * scale)
+                            .offset(x: x * size.width * scale - 0.75)
+                            .allowsHitTesting(false)
+                    }
+                    ForEach(project.snapGuide.linesY, id: \.self) { y in
+                        Rectangle().fill(Color.pink)
+                            .frame(width: size.width * scale, height: 1.5)
+                            .offset(y: y * size.height * scale - 0.75)
+                            .allowsHitTesting(false)
+                    }
                     if project.snapGuide.horizontal {
                         Rectangle().fill(Color.cyan)
                             .frame(width: size.width * scale, height: 1.5)

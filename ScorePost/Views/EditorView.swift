@@ -19,11 +19,13 @@ enum TeamSide: String, Identifiable {
 enum EditorSheet: Identifiable {
     case team(TeamSide)
     case mask
+    case sponsor
 
     var id: String {
         switch self {
             case .team(let side) : return "team-\(side.rawValue)"
             case .mask           : return "mask"
+            case .sponsor        : return "sponsor"
         }
     }
 }
@@ -31,6 +33,7 @@ enum EditorSheet: Identifiable {
 
 struct EditorView: View {
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
+    @Query(sort: \Sponsor.name) private var sponsors: [Sponsor]
     @Query(sort: \Team.name) private var allTeams: [Team]
     @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
 
@@ -75,6 +78,7 @@ struct EditorView: View {
                 .padding(.bottom, 8)
 
                 PreviewArea(project: project, showSafeZone: showSafeZone)
+                    .id(project.leagueID)          // a league switch rebuilds the preview from scratch
                     .padding(.horizontal, 8)
 
                 Divider()
@@ -84,7 +88,9 @@ struct EditorView: View {
                               showSafeZone: $showSafeZone,
                               exportAsJPEG: $exportAsJPEG,
                               pickTeam: { sheet = .team($0) },
-                              pickMask: { sheet = .mask })
+                              pickMask: { sheet = .mask },
+                              pickSponsor: { sheet = .sponsor })
+                .id(project.leagueID)
             }
             .navigationTitle("ScorePost")
             .navigationBarTitleDisplayMode(.inline)
@@ -109,17 +115,25 @@ struct EditorView: View {
                         MaskPickerSheet(current: project.maskChoice) { choice in
                             project.selectMask(choice)
                         }
+                    case .sponsor:
+                        SponsorPickerSheet(current: project.sponsorID) { project.sponsorID = $0 }
                 }
             }
             // Overlays can be renamed, resized or deleted in the Library: pick up the changes.
             .onAppear {
                 syncLeague()
+                project.refreshSponsors(sponsors)
                 project.refreshMasks(masks)
                 project.restoreTeams(teams)
+                project.refreshTeams(teams)
             }
             .onChange(of: activeLeague) { _, _ in syncLeague() }
             .onChange(of: teams.map(\.id)) { _, _ in project.restoreTeams(teams) }
+            .onChange(of: teams.map { "\($0.id)|\($0.name)|\($0.city)|\($0.logoFileName)" }) { _, _ in
+                project.refreshTeams(teams)
+            }
             .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
+            .onChange(of: sponsors.map { "\($0.id)\($0.fileName)" }) { _, _ in project.refreshSponsors(sponsors) }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task { await loadPhoto(item) }

@@ -125,6 +125,12 @@ struct KindLook: Codable, Equatable {
     var showAddress : Bool?
     /// Own title text of this kind of post. nil = the default of the template ("HALFTIME", "FINAL", "GAME DAY").
     var title       : String?
+    /// Sponsor logo on top of the post. nil = none.
+    var sponsorID   : UUID?
+    /// Width of the sponsor logo as a fraction of the canvas width. nil = 0.22.
+    var sponsorScale: Double?
+    /// Halftime/final, horizontal arrangements: logos above the scores. nil = beside them.
+    var logosAbove  : Bool?
 }
 
 
@@ -143,6 +149,12 @@ struct TextStyleSettings: Codable, Equatable {
     var fontName      : String?
     /// Font of the scores. nil = same as the text font, empty = built-in system style.
     var scoreFontName : String?
+    /// Color of the digits. nil = same as the text color.
+    var scoreFillHex  : String?
+    /// Colored box behind each score (e.g. black digits on a yellow box). nil = no box.
+    var scoreBox      : Bool?
+    /// Color of the box. nil = yellow.
+    var scoreBoxHex   : String?
 }
 
 

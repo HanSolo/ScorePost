@@ -29,8 +29,10 @@ struct CanvasView: View {
                 }
 
                 let scoreFontSize = sharedScoreFontSize(for: variant, canvas: size)
+                let scoreBoxSize  = scoreBoxSize(for: variant, canvas: size, fontSize: scoreFontSize)
                 ForEach(variant.slots) { slot in
-                    SlotView(slot: slot, project: project, canvas: size, scoreFontSize: scoreFontSize)
+                    SlotView(slot: slot, project: project, canvas: size, scoreFontSize: scoreFontSize,
+                             scoreBoxSize: scoreBoxSize)
                 }
             }
         }
@@ -51,11 +53,22 @@ struct CanvasView: View {
                 best = min(best, ScoreFontFitter.fittingSize(text           : score,
                                                              fontName       : project.scoreFontName,
                                                              maxSize        : r.height * slot.style.fontScale,
-                                                             width          : r.width,
+                                                             width          : r.width * (slot.style.boxHex == nil ? 1 : ScoreBoxMetrics.widthFactor),
                                                              strokeFraction : slot.style.strokeWidth))
             }
         }
         return best
+    }
+
+    /// Size of the colored box behind each score (the same for both), or nil if the scores have no box.
+    private func scoreBoxSize(for variant: TemplateVariant, canvas: CGSize, fontSize: CGFloat?) -> CGSize? {
+        guard let fontSize,
+              let slot = variant.slots.first(where: { $0.kind.isScore && $0.style.boxHex != nil }) else { return nil }
+        let r      = slot.rect.rect(in: canvas)
+        let scores = ["\(project.homeScore)", "\(project.awayScore)"]
+        let widest = scores.map { ScoreFontFitter.textWidth(text: $0, fontName: project.scoreFontName, size: fontSize) }.max() ?? 0
+        return CGSize(width : min(widest + fontSize * ScoreBoxMetrics.paddingX, r.width),
+                      height: min(fontSize * ScoreBoxMetrics.heightFactor, r.height))
     }
 
     @ViewBuilder
@@ -78,12 +91,21 @@ private struct SlotView: View {
     let canvas        : CGSize
     /// Shared size for home and away score (nil if the template has no scores).
     let scoreFontSize : CGFloat?
+    /// Size of the box behind each score (nil = no box).
+    let scoreBoxSize  : CGSize?
 
     var body: some View {
         let r = slot.rect.rect(in: canvas)
-        content(r)
-            .frame(width: r.width, height: r.height)
-            .offset(x: r.minX, y: r.minY)
+        ZStack {
+            if slot.kind.isScore, let hex = slot.style.boxHex, let box = scoreBoxSize {
+                Rectangle()
+                    .fill(Color(hex: hex))
+                    .frame(width: box.width, height: box.height)
+            }
+            content(r)
+        }
+        .frame(width: r.width, height: r.height)
+        .offset(x: r.minX, y: r.minY)
     }
 
     @ViewBuilder
@@ -99,6 +121,18 @@ private struct SlotView: View {
             case .address   : text(project.address, r)
             case .versus    : text("vs", r)
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
+            case .sponsor   : sponsorImage
+        }
+    }
+
+    @ViewBuilder
+    private var sponsorImage: some View {
+        if let sponsor = project.activeSponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+        } else {
+            Color.clear
         }
     }
 

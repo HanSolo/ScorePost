@@ -36,7 +36,7 @@ nonisolated struct NormalizedRect: Codable, Hashable {
 
 
 enum SlotKind: String, Codable, CaseIterable {
-    case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator
+    case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor
 
     var isScore: Bool { self == .homeScore || self == .awayScore }
     var isLogo : Bool { self == .homeLogo  || self == .awayLogo  }
@@ -47,8 +47,13 @@ enum SlotKind: String, Codable, CaseIterable {
             case .title    : return .title
             case .dateTime, .time : return .dateTime
             case .address  : return .address
-            case .homeLogo, .awayLogo, .versus : return isGameDay ? .logoGroup : nil
-            default        : return nil
+            case .homeLogo : return isGameDay ? .logoGroup : .homeLogo
+            case .awayLogo : return isGameDay ? .logoGroup : .awayLogo
+            case .versus   : return isGameDay ? .logoGroup : .divider
+            case .separator: return .divider
+            case .homeScore: return .homeScore
+            case .awayScore: return .awayScore
+            case .sponsor  : return .sponsor
         }
     }
 }
@@ -99,12 +104,17 @@ nonisolated struct LayoutOptions {
     /// Game day: date/time rows and the address line.
     var showDateTime : Bool   = true
     var showAddress  : Bool   = true
+    /// Halftime/final in a horizontal arrangement: each team's logo above its score (two columns),
+    /// the separator becomes a "vs" between the columns. Needs logos.
+    var logosAbove   : Bool   = false
 }
 
 
 /// Something the user can move in the preview.
 enum MoveTarget: String, Codable, CaseIterable, Identifiable {
-    case title, dateTime, address, logoGroup
+    case title, dateTime, address, logoGroup, sponsor
+    /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
+    case homeLogo, awayLogo, homeScore, awayScore, divider
     var id: String { rawValue }
 }
 
@@ -116,6 +126,8 @@ struct SlotStyle: Codable, Hashable {
     var strokeWidth : Double  = 0.035
     /// Font size as a fraction of the slot height (text shrinks to fit the width).
     var fontScale   : Double  = 0.9
+    /// Score only: color of the box behind the digits. nil = no box.
+    var boxHex      : String?
 }
 
 
@@ -149,6 +161,7 @@ struct TemplateVariant: Codable, Hashable {
         slots.map { (slot: Slot) -> String in
             let r = slot.rect
             return "\(slot.kind.rawValue):" + String(format: "%.4f,%.4f,%.4f,%.4f", r.x, r.y, r.width, r.height)
+                + (slot.style.boxHex == nil ? "" : "b")
         }.joined(separator: "|")
     }
 }

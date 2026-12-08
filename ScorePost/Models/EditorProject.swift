@@ -53,6 +53,10 @@ final class EditorProject {
     struct SnapGuide: Equatable {
         var vertical   = false     // item is centered horizontally
         var horizontal = false     // item is centered vertically
+        /// Vertical lines (x as 0...1) where the item lines up with another item.
+        var linesX     : [Double] = []
+        /// Horizontal lines (y as 0...1) where the item lines up with another item.
+        var linesY     : [Double] = []
     }
     var snapGuide = SnapGuide()
 
@@ -184,13 +188,40 @@ final class EditorProject {
 
         // Text color and size of this kind of post
         let ts = textSettings
-        for i in result.slots.indices where !result.slots[i].kind.isLogo {
+        for i in result.slots.indices where !result.slots[i].kind.isLogo && result.slots[i].kind != .sponsor {
             let kind = result.slots[i].kind
             var style = result.slots[i].style
             style.fillHex = ts.fillHex
             if kind != .separator {
                 if !ts.outline { style.strokeHex = nil } else if style.strokeHex != nil { style.strokeHex = ts.strokeHex }
-                style.fontScale *= kind.isScore ? ts.scoreScale : ts.textScale
+                // The title scales through its frame (below), so the frame always shows its real size
+                if kind != .title { style.fontScale *= kind.isScore ? ts.scoreScale : ts.textScale }
+            }
+            if kind == .title {
+                // Independent of logos and scores: the frame grows from the edge next to the scores
+                // (Game Day: from its center) and may be wider than the page margins, up to the canvas width.
+                var r        = result.slots[i].rect
+                let cx       = r.x + r.width / 2
+                let newH     = r.height * ts.textScale
+                let newW     = ts.textScale > 1 ? min(r.width * ts.textScale, 2 * min(cx, 1 - cx)) : r.width
+                if isGameDay {
+                    r.y += (r.height - newH) / 2
+                } else if orientation != .horizontalTop {
+                    r.y += r.height - newH                      // grows upwards, away from the scores
+                }
+                r.height = newH
+                r.x      = cx - newW / 2
+                r.width  = newW
+                result.slots[i].rect = r
+            }
+            if kind.isScore {
+                style.fillHex = ts.scoreFillHex ?? ts.fillHex
+                if ts.scoreBox == true {
+                    // Colored box behind the digits: no outline, smaller digits so the box has room around them
+                    style.boxHex     = ts.scoreBoxHex ?? "#FFE600"
+                    style.strokeHex  = nil
+                    style.fontScale *= ScoreBoxMetrics.fontFactor
+                }
             }
             result.slots[i].style = style
         }
@@ -234,14 +265,52 @@ final class EditorProject {
 
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
                                     showDateTime: showDateTime,
-                                    showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                    logosAbove: logosAboveActive)
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
         } else {
             result.slots = SampleTemplates.scoreSlots(format, orientation: orientation, box: customMask?.box, options: options)
         }
+
+        // The sponsor logo comes last, so it is drawn on top of everything else
+        if let sponsor = activeSponsor {
+            result.slots.append(SampleTemplates.sponsorSlot(format, orientation: orientation,
+                                                            isGameDay: template.kind == .gameDay,
+                                                            aspect: sponsor.aspect, scale: sponsorScale))
+        }
         return result
     }
+
+    // MARK: - Sponsor
+
+    /// The sponsors of the library (set from the SwiftData query).
+    private(set) var sponsors: [UUID: SponsorRef] = [:]
+
+    func refreshSponsors(_ items: [Sponsor]) {
+        sponsors = Dictionary(items.map { ($0.id, SponsorRef($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Sponsor of the current kind of post, saved per kind and league. nil = no sponsor.
+    var sponsorID: UUID? {
+        get { looks[template.kind.rawValue]?.sponsorID }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].sponsorID = newValue
+            LookStore.save(looks)
+        }
+    }
+
+    /// Width of the sponsor logo as a fraction of the canvas width.
+    var sponsorScale: Double {
+        get { looks[template.kind.rawValue]?.sponsorScale ?? 0.22 }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].sponsorScale = min(max(newValue, 0.08), 0.5)
+            LookStore.save(looks)
+        }
+    }
+
+    /// The chosen sponsor, if it still exists in the library.
+    var activeSponsor: SponsorRef? { sponsorID.flatMap { sponsors[$0] } }
 
     /// Team logos can be switched off (e.g. when the overlay already contains them).
     var showLogos: Bool {
@@ -250,6 +319,20 @@ final class EditorProject {
             looks[template.kind.rawValue, default: KindLook()].showLogos = newValue
             LookStore.save(looks)
         }
+    }
+
+    /// Halftime/final in a horizontal arrangement: the logos stand above their scores (the user's choice).
+    var logosAbove: Bool {
+        get { looks[template.kind.rawValue]?.logosAbove ?? false }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].logosAbove = newValue
+            LookStore.save(looks)
+        }
+    }
+
+    /// Whether the "logos above" layout is really used: it needs logos, a horizontal arrangement and a score post.
+    var logosAboveActive: Bool {
+        template.kind != .gameDay && orientation.isHorizontal && showLogos && logosAbove
     }
 
     /// Small, medium or large team logos.
@@ -334,7 +417,13 @@ final class EditorProject {
 
     private func offsetKey(_ target: MoveTarget) -> String {
         // The stacked logo group has a different shape, so it keeps its own position
-        let name = target == .logoGroup && logosVertical ? "logoGroupV" : target.rawValue
+        var name = target == .logoGroup && logosVertical ? "logoGroupV" : target.rawValue
+        switch target {
+            case .homeLogo, .awayLogo, .homeScore, .awayScore, .divider:
+                // Their shape depends on the arrangement, so each arrangement keeps its own positions
+                name += "|\(orientation.rawValue)\(logosAboveActive ? "A" : "")"
+            default: break
+        }
         return "\(format.rawValue)|\(name)"
     }
 
@@ -373,7 +462,7 @@ final class EditorProject {
         var o = offset
         if !o.dx.isFinite { o.dx = 0 }
         if !o.dy.isFinite { o.dy = 0 }
-        if target == .logoGroup {
+        if target == .logoGroup || target == .sponsor || target == .homeLogo || target == .awayLogo {
             o.dx = min(max(o.dx, -r.minX), 1 - r.maxX)
             o.dy = min(max(o.dy, -r.minY), 1 - r.maxY)
         } else {
@@ -393,7 +482,23 @@ final class EditorProject {
         var guide = SnapGuide()
         if abs(r.midX + o.dx - 0.5) < threshold { o.dx = 0.5 - r.midX; guide.vertical   = true }
         if abs(r.midY + o.dy - 0.5) < threshold { o.dy = 0.5 - r.midY; guide.horizontal = true }
-        if (guide.vertical && !snapGuide.vertical) || (guide.horizontal && !snapGuide.horizontal) {
+
+        // Line up with the other items (centers; edges too if both are logos): snap and show a line
+        let moved  = r.offsetBy(dx: o.dx, dy: o.dy)
+        let others = movableItems.filter { $0.target != target }
+        if !guide.vertical, let hit = alignment(of: moved, target: target, among: others, axis: .x) {
+            o.dx += hit.delta
+            guide.linesX = [hit.line]
+        }
+        if !guide.horizontal, let hit = alignment(of: moved, target: target, among: others, axis: .y) {
+            o.dy += hit.delta
+            guide.linesY = [hit.line]
+        }
+        o = clamped(o, rect: r, target: target)
+
+        if (guide.vertical && !snapGuide.vertical) || (guide.horizontal && !snapGuide.horizontal)
+            || (!guide.linesX.isEmpty && guide.linesX != snapGuide.linesX)
+            || (!guide.linesY.isEmpty && guide.linesY != snapGuide.linesY) {
             UISelectionFeedbackGenerator().selectionChanged()
         }
         if guide != snapGuide { snapGuide = guide }
@@ -403,6 +508,40 @@ final class EditorProject {
         } else {
             textOffsets["\(template.kind.rawValue)|\(offsetKey(target))"] = o
         }
+    }
+
+    private enum Axis { case x, y }
+
+    /// Logos and the logo group are blocks whose edges are meaningful; texts and scores only line up by their centers.
+    private func isBlock(_ target: MoveTarget) -> Bool {
+        target == .homeLogo || target == .awayLogo || target == .logoGroup || target == .sponsor
+    }
+
+    /// The nearest alignment of `moved` with one of the other items on an axis (within 1.5 % of the canvas):
+    /// center with center, and edge with edge when both are blocks. Returns the shift and the line to draw.
+    private func alignment(of moved: CGRect, target: MoveTarget, among others: [MoveItem], axis: Axis) -> (delta: Double, line: Double)? {
+        func values(_ r: CGRect, edges: Bool) -> [Double] {
+            switch axis {
+                case .x: return edges ? [r.minX, r.midX, r.maxX] : [r.midX]
+                case .y: return edges ? [r.minY, r.midY, r.maxY] : [r.midY]
+            }
+        }
+        var best: (delta: Double, line: Double)?
+        for item in others {
+            let r     = CGRect(x: item.rect.x, y: item.rect.y, width: item.rect.width, height: item.rect.height)
+            let edges = isBlock(target) && isBlock(item.target)
+            let mine  = values(moved, edges: edges)
+            let theirs = values(r, edges: edges)
+            for (i, m) in mine.enumerated() {
+                for (j, t) in theirs.enumerated() {
+                    // Without edges both lists hold one value; with edges only like with like (min-min, mid-mid, max-max)
+                    if edges && i != j { continue }
+                    let d = t - m
+                    if abs(d) < 0.015, best == nil || abs(d) < abs(best!.delta) { best = (d, t) }
+                }
+            }
+        }
+        return best
     }
 
     /// Call when a drag starts: shows the guides if the item is already centered, without a haptic tick.
@@ -570,6 +709,19 @@ final class EditorProject {
         }
         if homeTeam == nil, let team = stored(Self.homeTeamKey) { selectHomeTeam(TeamRef(team)) }
         if awayTeam == nil, let team = stored(Self.awayTeamKey) { awayTeam = TeamRef(team) }
+    }
+
+    /// The chosen teams are copies (TeamRef). Call when a team was renamed or got a new logo or city in the
+    /// library, so the Match view shows the current data.
+    func refreshTeams(_ teams: [Team]) {
+        if let home = homeTeam, let team = teams.first(where: { $0.id == home.id }) {
+            let fresh = TeamRef(team)
+            if fresh != home { homeTeam = fresh }
+        }
+        if let away = awayTeam, let team = teams.first(where: { $0.id == away.id }) {
+            let fresh = TeamRef(team)
+            if fresh != away { awayTeam = fresh }
+        }
     }
 
     func clampTransform() {

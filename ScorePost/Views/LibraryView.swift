@@ -13,15 +13,25 @@ import UniformTypeIdentifiers
 
 
 struct LibraryView: View {
-    private enum ImportKind { case logos, font, overlays }
+    private enum ImportKind { case logos, font, overlays, sponsors }
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Team.name) private var allTeams: [Team]
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
+    @Query(sort: \Sponsor.name) private var sponsors: [Sponsor]
     @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
+
+    // Collapsed state of the sections (remembered)
+    @AppStorage("ScorePost.library.teamsOpen")    private var teamsOpen    = true
+    @AppStorage("ScorePost.library.sponsorsOpen") private var sponsorsOpen = true
+    @AppStorage("ScorePost.library.overlaysOpen") private var overlaysOpen = true
+    @AppStorage("ScorePost.library.builtinOpen")  private var builtinOpen  = true
+    @AppStorage("ScorePost.library.fontsOpen")    private var fontsOpen    = true
 
     @State private var logoItems      : [PhotosPickerItem] = []
     @State private var showLogoPhotos = false
+    /// What the Photos picker was opened for (logos, overlays or sponsor logos).
+    @State private var photosKind     : ImportKind = .logos
     @State private var showImporter   = false
     @State private var importKind     : ImportKind = .logos
     @State private var busy           = false
@@ -35,48 +45,94 @@ struct LibraryView: View {
     private var importTypes: [UTType] {
         switch importKind {
             case .logos    : return [.image]
+            case .sponsors : return [.image]
             case .overlays : return [.png]
             case .font     : return [UTType.font] + ["ttf", "otf"].compactMap { UTType(filenameExtension: $0) }
         }
     }
 
+    /// Section header with a chevron; tapping it collapses or expands the section.
+    private func header(_ title: String, open: Binding<Bool>) -> some View {
+        Button {
+            withAnimation { open.wrappedValue.toggle() }
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+                    .font(.caption.weight(.semibold))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section("Teams (\(teams.count))") {
-                    ForEach(teams) { team in
-                        NavigationLink { TeamEditView(team: team) } label: { TeamRow(team: team) }
+                Section {
+                    if teamsOpen {
+                        ForEach(teams) { team in
+                            NavigationLink { TeamEditView(team: team) } label: { TeamRow(team: team) }
+                        }
+                        .onDelete(perform: deleteTeams)
                     }
-                    .onDelete(perform: deleteTeams)
-                }
+                } header: { header("Teams (\(teams.count))", open: $teamsOpen) }
 
-                Section("Overlays (\(masks.count))") {
-                    ForEach(masks) { mask in
-                        NavigationLink { MaskEditView(mask: mask) } label: { MaskRow(mask: mask) }
+                Section {
+                    if sponsorsOpen {
+                        ForEach(sponsors) { sponsor in
+                            NavigationLink { SponsorEditView(sponsor: sponsor) } label: { SponsorRow(sponsor: sponsor) }
+                        }
+                        .onDelete(perform: deleteSponsors)
+                        Menu {
+                            Button("From Photos", systemImage: "photo") { startPhotos(.sponsors) }
+                            Button("From Files", systemImage: "folder") { startImport(.sponsors) }
+                        } label: {
+                            Label("Import sponsor logo…", systemImage: "photo.badge.plus")
+                        }
                     }
-                    .onDelete(perform: deleteMasks)
-                    Button("Import overlay (PNG)…", systemImage: "square.on.square") { startImport(.overlays) }
-                }
+                } header: { header("Sponsors (\(sponsors.count))", open: $sponsorsOpen) }
+
+                Section {
+                    if overlaysOpen {
+                        ForEach(masks) { mask in
+                            NavigationLink { MaskEditView(mask: mask) } label: { MaskRow(mask: mask) }
+                        }
+                        .onDelete(perform: deleteMasks)
+                        Menu {
+                            Button("From Photos", systemImage: "photo") { startPhotos(.overlays) }
+                            Button("From Files (PNG)", systemImage: "folder") { startImport(.overlays) }
+                        } label: {
+                            Label("Import overlay…", systemImage: "square.on.square")
+                        }
+                    }
+                } header: { header("Overlays (\(masks.count))", open: $overlaysOpen) }
 
                 if !fontManager.bundledFonts.isEmpty {
-                    Section("Built-in fonts") {
-                        ForEach(fontManager.bundledFonts) { font in
-                            Text(font.displayName).font(.custom(font.postScriptName, size: 22))
+                    Section {
+                        if builtinOpen {
+                            ForEach(fontManager.bundledFonts) { font in
+                                Text(font.displayName).font(.custom(font.postScriptName, size: 22))
+                            }
+                            NavigationLink("Font licenses") { FontLicensesView() }
                         }
-                        NavigationLink("Font licenses") { FontLicensesView() }
-                    }
+                    } header: { header("Built-in fonts", open: $builtinOpen) }
                 }
 
-                Section("My fonts") {
-                    ForEach(fontManager.fonts) { font in
-                        Text(font.displayName).font(.custom(font.postScriptName, size: 22))
+                Section {
+                    if fontsOpen {
+                        ForEach(fontManager.fonts) { font in
+                            Text(font.displayName).font(.custom(font.postScriptName, size: 22))
+                        }
+                        .onDelete { offsets in
+                            let list = fontManager.fonts
+                            offsets.forEach { fontManager.remove(list[$0]) }
+                        }
+                        Button("Import font…", systemImage: "textformat") { startImport(.font) }
                     }
-                    .onDelete { offsets in
-                        let list = fontManager.fonts
-                        offsets.forEach { fontManager.remove(list[$0]) }
-                    }
-                    Button("Import font…", systemImage: "textformat") { startImport(.font) }
-                }
+                } header: { header("My fonts", open: $fontsOpen) }
             }
             .overlay {
                 if busy {
@@ -91,8 +147,11 @@ struct LibraryView: View {
                     LeagueSwitcher { LeagueScope.setCurrent($0) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { AboutView() } label: { Label("About", systemImage: "info.circle") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("From Photos", systemImage: "photo") { showLogoPhotos = true }
+                        Button("From Photos", systemImage: "photo") { startPhotos(.logos) }
                         Button("From Files", systemImage: "folder") { startImport(.logos) }
                     } label: {
                         Label("Import logos", systemImage: "plus")
@@ -102,7 +161,7 @@ struct LibraryView: View {
             .photosPicker(isPresented: $showLogoPhotos, selection: $logoItems, matching: .images)
             .onChange(of: logoItems) { _, items in
                 guard !items.isEmpty else { return }
-                Task { await importPhotoItems(items) }
+                Task { await importPhotoItems(items, as: photosKind) }
             }
             .alert("ScorePost", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -116,6 +175,7 @@ struct LibraryView: View {
             guard case .success(let urls) = result else { return }
             switch importKind {
                 case .logos    : Task { await importLogoFiles(urls) }
+                case .sponsors : Task { await importSponsorFiles(urls) }
                 case .overlays : Task { await importMaskFiles(urls) }
                 case .font:
                     for url in urls {
@@ -125,6 +185,11 @@ struct LibraryView: View {
         }
     }
 
+    private func startPhotos(_ kind: ImportKind) {
+        photosKind      = kind
+        showLogoPhotos  = true
+    }
+
     private func startImport(_ kind: ImportKind) {
         importKind   = kind
         showImporter = true
@@ -132,15 +197,24 @@ struct LibraryView: View {
 
     // MARK: - Import
 
-    private func importPhotoItems(_ items: [PhotosPickerItem]) async {
+    /// The raw file data is loaded (not a UIImage), so a PNG keeps its transparency.
+    private func importPhotoItems(_ items: [PhotosPickerItem], as kind: ImportKind) async {
         defer { logoItems = [] }
         var named: [(String, Data)] = []
+        var unread = 0
         for (index, item) in items.enumerated() {
-            if let data = try? await item.loadTransferable(type: Data.self) {
-                named.append(("Team \(teams.count + index + 1)", data))
+            guard let data = try? await item.loadTransferable(type: Data.self) else { unread += 1; continue }
+            switch kind {
+                case .overlays : named.append(("Overlay \(masks.count + index + 1)", data))
+                case .sponsors : named.append(("Sponsor \(sponsors.count + index + 1)", data))
+                default        : named.append(("Team \(teams.count + index + 1)", data))
             }
         }
-        await addTeams(named)
+        switch kind {
+            case .overlays : await addMasks(named, unread: unread)
+            case .sponsors : await addSponsors(named, unread: unread)
+            default        : await addTeams(named)
+        }
     }
 
     private func importLogoFiles(_ urls: [URL]) async {
@@ -170,19 +244,64 @@ struct LibraryView: View {
         if failed > 0 { message = "\(failed) file(s) could not be imported." }
     }
 
-    /// Imports transparent PNG overlays. Format, orientation and content box are detected from the image.
-    private func importMaskFiles(_ urls: [URL]) async {
-        busy = true
-        defer { busy = false }
-        var errors: [String] = []
-
+    /// Imports sponsor logos: transparent padding is trimmed, the aspect ratio is kept.
+    private func importSponsorFiles(_ urls: [URL]) async {
+        var items: [(String, Data)] = []
+        var unread = 0
         for url in urls {
-            let name   = prettyName(url.deletingPathExtension().lastPathComponent)
             let scoped = url.startAccessingSecurityScopedResource()
             let data   = try? Data(contentsOf: url)
             if scoped { url.stopAccessingSecurityScopedResource() }
-            guard let data else { errors.append("\(name): could not be read."); continue }
+            if let data { items.append((prettyName(url.deletingPathExtension().lastPathComponent), data)) } else { unread += 1 }
+        }
+        await addSponsors(items, unread: unread)
+    }
 
+    private func addSponsors(_ items: [(String, Data)], unread: Int) async {
+        busy = true
+        defer { busy = false }
+        var failed = unread
+
+        for (name, data) in items {
+            let png = await Task.detached(priority: .userInitiated) {
+                LogoProcessor.trimmedPNG(from: data)
+            }.value
+            if let png, let file = try? LogoStore.shared.save(pngData: png) {
+                context.insert(Sponsor(name: name, fileName: file))
+            } else {
+                failed += 1
+            }
+        }
+        if failed > 0 { message = "\(failed) file(s) could not be imported." }
+    }
+
+    private func deleteSponsors(at offsets: IndexSet) {
+        for index in offsets {
+            LogoStore.shared.delete(sponsors[index].fileName)
+            context.delete(sponsors[index])
+        }
+    }
+
+    /// Imports transparent PNG overlays. Format, orientation and content box are detected from the image.
+    private func importMaskFiles(_ urls: [URL]) async {
+        var items: [(String, Data)] = []
+        var unread = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            let data   = try? Data(contentsOf: url)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            if let data { items.append((prettyName(url.deletingPathExtension().lastPathComponent), data)) } else { unread += 1 }
+        }
+        await addMasks(items, unread: unread)
+    }
+
+    /// Photos often hold JPEG or HEIC copies without transparency: those are rejected with a clear message.
+    private func addMasks(_ items: [(String, Data)], unread: Int) async {
+        busy = true
+        defer { busy = false }
+        var errors: [String] = unread > 0 ? ["\(unread) file(s) could not be read."] : []
+
+        for (name, data) in items {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     try MaskProcessor.process(data: data)

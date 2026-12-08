@@ -9,7 +9,26 @@
 import UIKit
 
 
+/// The colored box behind the scores. It hugs the digits, is the same size for both scores and grows with the
+/// font size, so the "Score size" slider also sizes the box.
+enum ScoreBoxMetrics {
+    /// Digits are smaller when a box is shown (the box needs room around them).
+    static let fontFactor   : Double  = 0.60
+    /// The digits may use this part of the slot width.
+    static let widthFactor  : CGFloat = 0.72
+    /// Horizontal padding of the box, as a multiple of the font size (both sides together).
+    static let paddingX     : CGFloat = 0.50
+    /// Height of the box as a multiple of the font size.
+    static let heightFactor : CGFloat = 1.35
+}
+
+
 enum ScoreFontFitter {
+
+    /// Width of `text` at the given font size (without outline).
+    static func textWidth(text: String, fontName: String, size: CGFloat) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: uiFont(fontName, size: size)]).width
+    }
 
     /// Largest font size (at most `maxSize`) at which `text` plus its outline fits into `width`.
     static func fittingSize(text: String, fontName: String, maxSize: CGFloat, width: CGFloat, strokeFraction: CGFloat) -> CGFloat {

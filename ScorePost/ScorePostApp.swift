@@ -16,7 +16,7 @@ struct ScorePostApp: App {
         FontManager.shared.registerAll()
 
         do {
-            container = try ModelContainer(for: Team.self, MaskItem.self, League.self)
+            container = try ModelContainer(for: Team.self, MaskItem.self, League.self, Sponsor.self)
         } catch {
             fatalError("The data store could not be opened: \(error)")
         }

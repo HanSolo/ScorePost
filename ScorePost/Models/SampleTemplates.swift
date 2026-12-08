@@ -45,18 +45,47 @@ enum SampleTemplates {
         Slot(id: slotIDs[kind] ?? UUID(), kind: kind, rect: NormalizedRect(px: rect, in: size), style: style)
     }
 
+    /// The sponsor logo: a corner that the score layout leaves free (the user can drag it anywhere).
+    /// `scale` is the width as a fraction of the canvas width; a very tall logo is limited in height.
+    static func sponsorSlot(_ f: CanvasFormat, orientation: LayoutOrientation, isGameDay: Bool,
+                            aspect: Double, scale: Double) -> Slot {
+        let size   = f.size
+        let margin = size.width * 0.04
+        let ratio  = CGFloat(max(aspect, 0.05))
+        var w      = size.width * CGFloat(scale)
+        var h      = w / ratio
+        let maxH   = size.height * 0.35
+        if h > maxH { h = maxH; w = h * ratio }
+
+        let atTop   : Bool
+        let atRight : Bool
+        if isGameDay {
+            atTop = true;  atRight = true
+        } else {
+            switch orientation {
+                case .horizontal      : atTop = true;  atRight = true
+                case .horizontalTop   : atTop = false; atRight = true
+                case .verticalLeft    : atTop = true;  atRight = true
+                case .verticalRight   : atTop = true;  atRight = false
+            }
+        }
+        let x = atRight ? size.width  - margin - w : margin
+        let y = atTop   ? margin : size.height - margin - h
+        return slot(.sponsor, CGRect(x: x, y: y, width: w, height: h), in: size)
+    }
+
     /// Default content box of the built-in layouts.
-    nonisolated static func defaultBox(_ f: CanvasFormat, orientation: LayoutOrientation) -> NormalizedRect {
+    nonisolated static func defaultBox(_ f: CanvasFormat, orientation: LayoutOrientation, stacked: Bool = false) -> NormalizedRect {
         let size = f.size
         let W    = size.width
         let H    = size.height
         switch orientation {
             case .horizontal:
-                let band = bandMetrics(f, atTop: false)
+                let band = bandMetrics(f, atTop: false, stacked: stacked)
                 let rect = CGRect(x: W * 0.06, y: band.top + band.height * 0.10, width: W * 0.88, height: band.height * 0.90)
                 return NormalizedRect(px: rect, in: size)
             case .horizontalTop:
-                let band = bandMetrics(f, atTop: true)
+                let band = bandMetrics(f, atTop: true, stacked: stacked)
                 let rect = CGRect(x: W * 0.06, y: band.top, width: W * 0.88, height: band.height * 0.90)
                 return NormalizedRect(px: rect, in: size)
             case .verticalLeft:
@@ -66,10 +95,11 @@ enum SampleTemplates {
         }
     }
 
-    private nonisolated static func bandMetrics(_ f: CanvasFormat, atTop: Bool) -> (top: CGFloat, height: CGFloat) {
+    private nonisolated static func bandMetrics(_ f: CanvasFormat, atTop: Bool, stacked: Bool = false) -> (top: CGFloat, height: CGFloat) {
         let W = f.size.width
         let H = f.size.height
-        let bandH = min(H * 0.30, W * 0.38)
+        // Logos above the scores need a taller band than a single row
+        let bandH = stacked ? min(H * 0.42, W * 0.52) : min(H * 0.30, W * 0.38)
         return (atTop ? H * 0.04 : H - bandH - H * 0.04, bandH)
     }
 
@@ -79,10 +109,12 @@ enum SampleTemplates {
     static func scoreSlots(_ f: CanvasFormat, orientation: LayoutOrientation = .horizontal, box: NormalizedRect? = nil,
                            options: LayoutOptions = LayoutOptions()) -> [Slot] {
         let size = f.size
-        let b    = (box ?? defaultBox(f, orientation: orientation)).rect(in: size)
+        let b    = (box ?? defaultBox(f, orientation: orientation, stacked: options.logosAbove && options.logos != nil)).rect(in: size)
 
-        var slots = orientation.isHorizontal ? horizontalSlots(in: b, size: size, options: options)
-                                               : verticalSlots(in: b, size: size, options: options)
+        let stacked = orientation.isHorizontal && options.logosAbove && options.logos != nil
+        var slots = stacked ? stackedSlots(in: b, size: size, options: options)
+                            : orientation.isHorizontal ? horizontalSlots(in: b, size: size, options: options)
+                                                       : verticalSlots(in: b, size: size, options: options)
 
         if options.showTitle, let score = slots.first(where: { $0.kind == .homeScore }) {
             var style  = SlotStyle()
@@ -99,12 +131,16 @@ enum SampleTemplates {
             switch orientation {
                 case .horizontal:
                     // Right above the digits
-                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: false).height * 0.30)
+                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: false, stacked: stacked).height * 0.30)
                     let sr = score.rect.rect(in: size)
-                    y = sr.minY + sr.height * 0.12 - size.width * 0.006 - titleH
+                    if stacked, let logo = slots.first(where: { $0.kind == .homeLogo }) {
+                        y = logo.rect.rect(in: size).minY - size.width * 0.012 - titleH       // above the logos
+                    } else {
+                        y = sr.minY + sr.height * 0.12 - size.width * 0.006 - titleH
+                    }
                 case .horizontalTop:
                     // Right below the digits
-                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: true).height * 0.30)
+                    titleH = min(size.height * 0.06, bandMetrics(f, atTop: true, stacked: stacked).height * 0.30)
                     let sr = score.rect.rect(in: size)
                     y = sr.maxY - sr.height * 0.12 + size.width * 0.006
                 case .verticalLeft, .verticalRight:
@@ -145,6 +181,33 @@ enum SampleTemplates {
             let t = max(2, size.width * 0.004)
             slots.append(slot(.separator, CGRect(x: b.midX - t / 2, y: cy - scoreH * 0.30, width: t, height: scoreH * 0.60),
                               in: size, style: separatorStyle))
+        }
+        return slots
+    }
+
+    /// Two columns: team logo on top, that team's score below it, "vs" between the scores.
+    private static func stackedSlots(in b: CGRect, size: CGSize, options: LayoutOptions) -> [Slot] {
+        let preset = options.logos ?? .medium
+        let vsW    = b.width * 0.12                               // middle strip for "vs"
+        let colW   = (b.width - vsW) / 2
+        let gap    = b.height * 0.04
+        let logo   = min(b.height * 0.40 * CGFloat(preset.columnScale), colW * 0.80)
+        let scoreH = max(1, b.height - logo - gap)
+        let homeX  = b.minX
+        let awayX  = b.maxX - colW
+        let scoreY = b.minY + logo + gap
+
+        var vs = SlotStyle()
+        vs.fontScale = 0.85
+
+        var slots: [Slot] = []
+        slots.append(slot(.homeLogo,  CGRect(x: homeX + (colW - logo) / 2, y: b.minY, width: logo, height: logo), in: size))
+        slots.append(slot(.homeScore, CGRect(x: homeX, y: scoreY, width: colW, height: scoreH), in: size))
+        slots.append(slot(.awayScore, CGRect(x: awayX, y: scoreY, width: colW, height: scoreH), in: size))
+        slots.append(slot(.awayLogo,  CGRect(x: awayX + (colW - logo) / 2, y: b.minY, width: logo, height: logo), in: size))
+        if options.separator {
+            slots.append(slot(.versus, CGRect(x: b.midX - vsW / 2, y: scoreY + scoreH * 0.30, width: vsW, height: scoreH * 0.40),
+                              in: size, style: vs))
         }
         return slots
     }

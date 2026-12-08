@@ -45,6 +45,7 @@ struct ControlsPanel: View {
     @Binding  var exportAsJPEG : Bool
     let pickTeam               : (TeamSide) -> Void
     let pickMask               : () -> Void
+    let pickSponsor            : () -> Void
 
     @State private var tool: EditorTool = .photo
     @FocusState private var focused: Bool
@@ -253,7 +254,7 @@ struct ControlsPanel: View {
                     Toggle("Date & time", isOn: $project.showDateTime)
                     Toggle("Address", isOn: $project.showAddress)
                 } else {
-                    Toggle("Line", isOn: $project.showSeparator)
+                    Toggle(project.logosAboveActive ? "vs" : "Line", isOn: $project.showSeparator)
                 }
             }
             .toggleStyle(.button)
@@ -263,10 +264,37 @@ struct ControlsPanel: View {
                     ForEach(LogoSize.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+
+                // Halftime/final in a row: logos beside the scores, or each logo above its score
+                if project.template.kind != .gameDay && project.orientation.isHorizontal {
+                    Picker("Logo position", selection: $project.logosAbove) {
+                        Text("Logos beside").tag(false)
+                        Text("Logos above").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+
+            // Optional sponsor logo on top of the post
+            HStack {
+                Text("Sponsor")
+                Spacer()
+                Button { pickSponsor() } label: {
+                    HStack(spacing: 6) {
+                        if let sponsor = project.activeSponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(width: 36, height: 22)
+                        }
+                        Text(project.activeSponsor?.name ?? "None").lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                }
+            }
+            if project.activeSponsor != nil {
+                sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5)
             }
 
             HStack {
-                caption("Drag texts and logos in the preview to move them.")
+                caption("Drag texts, logos, scores and the sponsor logo in the preview to move them.")
                 Spacer()
                 Button("Reset positions", systemImage: "arrow.counterclockwise") {
                     project.resetOffsets()
@@ -290,34 +318,48 @@ struct ControlsPanel: View {
 
             if project.template.kind != .gameDay {
                 sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.5...1.0)
+
+                // Scores in a colored box, e.g. black digits on yellow
+                HStack(spacing: 12) {
+                    ColorPicker("Score", selection: scoreColorBinding, supportsOpacity: false)
+                    Toggle("Box", isOn: scoreBoxBinding)
+                        .toggleStyle(.button)
+                    ColorPicker("Box color", selection: scoreBoxColorBinding, supportsOpacity: false)
+                        .disabled(project.textSettings.scoreBox != true)
+                }
             }
             sizeSlider(project.template.kind == .gameDay ? "Text size" : "Title size",
-                       value: $project.textSettings.textScale, range: 0.5...1.5)
+                       value: $project.textSettings.textScale, range: 0.3...2.5)
 
-            HStack {
+            // Both font rows share one layout: label left, the chosen font on one line (long names are cut) right
+            HStack(spacing: 8) {
                 Text(project.template.kind == .gameDay ? "Font" : "Title font")
-                Spacer()
-                Picker("Font", selection: $project.fontName) {
-                    Text("System").tag("")
-                    ForEach(fontManager.allFonts) { Text($0.displayName).tag($0.postScriptName) }
+                Spacer(minLength: 8)
+                fontMenu(label: fontLabel(project.fontName, same: nil)) {
+                    Picker("Font", selection: $project.fontName) {
+                        Text("System").tag("")
+                        ForEach(fontManager.allFonts) { Text($0.displayName).tag($0.postScriptName) }
+                    }
                 }
-                .pickerStyle(.menu)
                 Button("Reset", systemImage: "arrow.counterclockwise") {
                     project.textSettings = TextStyleSettings()
                 }
                 .labelStyle(.iconOnly)
+                .frame(width: 28)
             }
 
             if project.template.kind != .gameDay {
-                HStack {
+                HStack(spacing: 8) {
                     Text("Score font")
-                    Spacer()
-                    Picker("Score font", selection: $project.scoreFontChoice) {
-                        Text("Same as title").tag(String?.none)
-                        Text("System").tag(String?.some(""))
-                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                    Spacer(minLength: 8)
+                    fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
+                        Picker("Score font", selection: $project.scoreFontChoice) {
+                            Text("Same as title").tag(String?.none)
+                            Text("System").tag(String?.some(""))
+                            ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                        }
                     }
-                    .pickerStyle(.menu)
+                    Color.clear.frame(width: 28, height: 1)       // same width as the reset button above
                 }
             }
         }
@@ -335,6 +377,26 @@ struct ControlsPanel: View {
 
     // MARK: - Helpers
 
+    /// Display name of a font choice; nil means "same as" the other font.
+    private func fontLabel(_ name: String?, same: String?) -> String {
+        guard let name else { return same ?? "System" }
+        if name.isEmpty { return "System" }
+        return fontManager.allFonts.first { $0.postScriptName == name }?.displayName ?? name
+    }
+
+    /// A font menu whose label stays on one line; a long font name is shortened in the middle.
+    private func fontMenu<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
+        Menu {
+            content()
+        } label: {
+            HStack(spacing: 4) {
+                Text(label).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+            .frame(maxWidth: 210, alignment: .trailing)
+        }
+    }
+
     private func caption(_ text: String) -> some View {
         Text(text).font(.caption).foregroundStyle(.secondary)
     }
@@ -342,6 +404,28 @@ struct ControlsPanel: View {
     private func colorBinding(_ keyPath: WritableKeyPath<TextStyleSettings, String>) -> Binding<Color> {
         Binding(get: { Color(hex: project.textSettings[keyPath: keyPath]) },
                 set: { project.textSettings[keyPath: keyPath] = $0.hexString })
+    }
+
+    /// Digit color; follows the text color until the user picks one.
+    private var scoreColorBinding: Binding<Color> {
+        Binding(get: { Color(hex: project.textSettings.scoreFillHex ?? project.textSettings.fillHex) },
+                set: { project.textSettings.scoreFillHex = $0.hexString })
+    }
+
+    private var scoreBoxColorBinding: Binding<Color> {
+        Binding(get: { Color(hex: project.textSettings.scoreBoxHex ?? "#FFE600") },
+                set: { project.textSettings.scoreBoxHex = $0.hexString })
+    }
+
+    /// Switching the box on also makes the digits black if the user has not chosen a digit color yet.
+    private var scoreBoxBinding: Binding<Bool> {
+        Binding(get: { project.textSettings.scoreBox == true },
+                set: { on in
+                    var settings = project.textSettings
+                    settings.scoreBox = on
+                    if on, settings.scoreFillHex == nil { settings.scoreFillHex = "#000000" }
+                    project.textSettings = settings
+                })
     }
 
     private func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

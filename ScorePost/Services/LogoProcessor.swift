@@ -37,6 +37,29 @@ nonisolated enum LogoProcessor {
         return image.pngData()
     }
 
+    /// For sponsor logos: trims transparent padding like `normalizedPNG`, but keeps the aspect ratio
+    /// (sponsor logos are often wide), at most `maxSide` pixels on the longer side.
+    static func trimmedPNG(from data: Data, maxSide: CGFloat = 1024) -> Data? {
+        guard let decoded = ImageLoader.downsampledCGImage(data: data, maxPixel: 2048) else { return nil }
+
+        let crop    = contentRect(of: decoded) ?? CGRect(x: 0, y: 0, width: decoded.width, height: decoded.height)
+        guard let cropped = decoded.cropping(to: crop) else { return nil }
+
+        let w       = CGFloat(cropped.width)
+        let h       = CGFloat(cropped.height)
+        let scale   = min(1, maxSide / max(w, h))          // never upscale
+        let size    = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+
+        let format  = UIGraphicsImageRendererFormat()
+        format.scale  = 1
+        format.opaque = false
+
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            UIImage(cgImage: cropped).draw(in: CGRect(origin: .zero, size: size))
+        }
+        return image.pngData()
+    }
+
     /// Bounding box (pixels, origin top-left) of all pixels that are not (nearly) transparent.
     private static func contentRect(of image: CGImage) -> CGRect? {
         let w = image.width

@@ -83,7 +83,7 @@ enum BuiltInMasks {
 
             // Plates behind logos and scores
             UIColor.white.withAlphaComponent(0.14).setFill()
-            for slot in variant.slots where slot.kind.isLogo || slot.kind.isScore {
+            for slot in variant.slots where slot.kind.isLogo || (slot.kind.isScore && slot.style.boxHex == nil) {
                 let r     = slot.rect.rect(in: size)
                 // Score plates hug the digits (the slot is taller than the digits), so the title can sit close
                 let plate = slot.kind.isScore ? r.insetBy(dx: -size.width * 0.012, dy: r.height * 0.12)
