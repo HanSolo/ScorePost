@@ -29,10 +29,3 @@ Built-in templates: Halftime, Final, Game Day, each for 4:5, 3:4, 1:1, 1.91:1 an
 2. Template package import/export (`.scorepost` zip with template.json + mask PNGs).
 3. Leagues/seasons to group teams. 4. Slot styling UI (color, outline, size). 5. iCloud sync (models are CloudKit-compatible).
 6. Localization (de/en), app icon, undo, recent projects, unit tests for `PhotoTransform`.
-
-## Status
-
-This was written without access to Xcode, so it has never been compiled. Expect a few compiler fixes on first build.
-Only the pan/zoom math (`PhotoTransform`, anchor-fixed pinch) was verified numerically.
-Things to check on a device first: two-finger pinch plus drag feel, export pixel size (should be 1080 px wide),
-custom font rendering in the export, PhotosPicker multi-select import.
