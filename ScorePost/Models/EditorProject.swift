@@ -171,7 +171,8 @@ final class EditorProject {
         result.orientation = orientation
 
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
-                                    showDateTime: showDateTime, showAddress: showAddress)
+                                    showDateTime: showDateTime,
+                                    showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
         } else {
