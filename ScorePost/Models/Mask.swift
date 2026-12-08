@@ -131,6 +131,8 @@ struct KindLook: Codable, Equatable {
     var sponsorScale: Double?
     /// Halftime/final, horizontal arrangements: logos above the scores. nil = beside them.
     var logosAbove  : Bool?
+    /// Darkness of the built-in overlay's gradient, 0...1. nil = default of the post type.
+    var dim         : Double?
 }
 
 

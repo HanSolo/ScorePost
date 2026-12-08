@@ -149,6 +149,15 @@ final class EditorProject {
         }
     }
 
+    /// How dark the built-in overlay makes the photo. Game Day starts light so the photo stays brilliant.
+    var overlayDim: Double {
+        get { looks[template.kind.rawValue]?.dim ?? (template.kind == .gameDay ? 0.4 : 1.0) }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].dim = min(max(newValue, 0), 1)
+            LookStore.save(looks)
+        }
+    }
+
     var customMask: MaskRef? {
         if case .custom(let mask) = maskChoice { return mask }
         return nil
@@ -262,6 +271,7 @@ final class EditorProject {
             case .custom(let mask) : result.mask = .file(mask.fileName)
         }
         result.orientation = orientation
+        result.dim         = overlayDim
 
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
                                     showDateTime: showDateTime,

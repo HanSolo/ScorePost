@@ -227,6 +227,11 @@ struct ControlsPanel: View {
                 .disabled(project.availableFormats.count < 2)
             }
 
+            // How dark the built-in overlay makes the photo
+            if case .builtIn = project.maskChoice {
+                sizeSlider("Darkness", value: $project.overlayDim, range: 0...1)
+            }
+
             if project.template.kind == .gameDay {
                 Picker("Logos", selection: $project.logosVertical) {
                     Text("Side by side").tag(false)

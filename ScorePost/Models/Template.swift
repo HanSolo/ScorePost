@@ -155,6 +155,8 @@ struct TemplateVariant: Codable, Hashable {
     var slots       : [Slot]
     /// Only used to draw the built-in (generated) mask in the right direction.
     var orientation : LayoutOrientation = .horizontal
+    /// Strength of the dark gradient of the built-in overlay (0 = none, 1 = full). Only used by the generated mask.
+    var dim         : Double = 1
 
     /// Describes the slot geometry without the (random) slot ids. Used as cache key for generated masks.
     var layoutKey: String {

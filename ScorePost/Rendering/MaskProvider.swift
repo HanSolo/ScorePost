@@ -27,7 +27,7 @@ enum MaskProvider {
                 return image
 
             case .generated:
-                let key = "gen|\(template.id)|\(variant.format.rawValue)|\(variant.orientation.rawValue)|\(variant.layoutKey)"
+                let key = "gen|\(template.id)|\(variant.format.rawValue)|\(variant.orientation.rawValue)|\(Int((variant.dim * 100).rounded()))|\(variant.layoutKey)"
                 if let hit = cache[key] { return hit }
                 let image = BuiltInMasks.draw(kind: template.kind, variant: variant)
                 cache[key] = image
@@ -50,8 +50,8 @@ enum BuiltInMasks {
             let cg = ctx.cgContext
 
             if kind == .gameDay {
-                let colors = [UIColor.black.withAlphaComponent(0.40).cgColor,
-                              UIColor.black.withAlphaComponent(0.80).cgColor] as CFArray
+                let colors = [UIColor.black.withAlphaComponent(0.40 * variant.dim).cgColor,
+                              UIColor.black.withAlphaComponent(0.80 * variant.dim).cgColor] as CFArray
                 if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
                     cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: size.height), options: [])
                 }
@@ -75,7 +75,7 @@ enum BuiltInMasks {
                     edge  = CGPoint(x: size.width, y: 0)
                     inner = CGPoint(x: size.width * 0.45, y: 0)
             }
-            let colors = [UIColor.black.withAlphaComponent(0.85).cgColor,
+            let colors = [UIColor.black.withAlphaComponent(0.85 * variant.dim).cgColor,
                           UIColor.black.withAlphaComponent(0.0).cgColor] as CFArray
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
                 cg.drawLinearGradient(gradient, start: edge, end: inner, options: [])
