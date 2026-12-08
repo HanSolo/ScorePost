@@ -123,6 +123,8 @@ struct KindLook: Codable, Equatable {
     /// Game day only. nil = shown.
     var showDateTime: Bool?
     var showAddress : Bool?
+    /// Own title text of this kind of post. nil = the default of the template ("HALFTIME", "FINAL", "GAME DAY").
+    var title       : String?
 }
 
 
@@ -136,12 +138,17 @@ struct TextStyleSettings: Codable, Equatable {
     var textScale  : Double = 1.0
     /// Multiplies the size of the scores (the digits can never get wider than their slot).
     var scoreScale : Double = 1.0
+    /// PostScript name of the font of title, date/time and address. nil or empty = built-in system style.
+    /// (Optional, so settings saved by an older version still decode.)
+    var fontName      : String?
+    /// Font of the scores. nil = same as the text font, empty = built-in system style.
+    var scoreFontName : String?
 }
 
 
 /// Keeps the look of halftime/final/game day across app launches (UserDefaults).
 enum LookStore {
-    private static let key = "ScorePost.looks"
+    private static var key: String { LeagueScope.key("ScorePost.looks") }
 
     /// Keyed by TemplateKind.rawValue.
     static func load() -> [String: KindLook] {

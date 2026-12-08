@@ -10,7 +10,7 @@ import Foundation
 import CoreGraphics
 
 
-struct PhotoTransform: Codable, Equatable {
+nonisolated struct PhotoTransform: Codable, Equatable {
     static let maxScale: CGFloat = 8
 
     /// 1 = photo exactly fills the canvas (aspect fill), larger = zoomed in.

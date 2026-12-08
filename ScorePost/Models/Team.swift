@@ -18,11 +18,15 @@ final class Team {
     /// File name inside Application Support/Logos (normalized square PNG).
     var logoFileName  : String = ""
     var createdAt     : Date   = Date()
+    /// The league this team belongs to. nil only for teams from before leagues existed;
+    /// LeagueBootstrap assigns those to the first league.
+    var leagueID      : UUID?  = nil
 
-    init(name: String, city: String = "", logoFileName: String) {
+    init(name: String, city: String = "", logoFileName: String, leagueID: UUID? = LeagueScope.current) {
         self.name         = name
         self.city         = city
         self.logoFileName = logoFileName
+        self.leagueID     = leagueID
     }
 }
 

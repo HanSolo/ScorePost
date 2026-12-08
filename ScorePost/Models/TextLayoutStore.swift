@@ -3,7 +3,7 @@
 //  ScorePost
 //
 //  Remembers where the user dragged texts and logos. Offsets are fractions of the canvas,
-//  so they work at any export size.
+//  so they work at any export size. Stored per league (see LeagueScope).
 //
 //  - Halftime/final: key "<post kind>|<format>|<target>"      (TextLayoutStore)
 //  - Game day:       per home team, because the layout is fitted to that team's photo (GameDaySetupStore)
@@ -19,7 +19,7 @@ struct SlotOffset: Codable, Hashable {
 
 
 enum TextLayoutStore {
-    private static let key = "ScorePost.textOffsets"
+    private static var key: String { LeagueScope.key("ScorePost.textOffsets") }
 
     static func load() -> [String: SlotOffset] {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -46,7 +46,7 @@ struct GameDaySetup: Codable, Equatable {
 
 
 enum GameDaySetupStore {
-    private static let key = "ScorePost.gameDaySetups"
+    private static var key: String { LeagueScope.key("ScorePost.gameDaySetups") }
 
     /// Keyed by the home team id ("none" while no team is chosen).
     static func load() -> [String: GameDaySetup] {

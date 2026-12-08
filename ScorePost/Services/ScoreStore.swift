@@ -15,7 +15,7 @@ struct ScorePair: Codable, Equatable {
 
 
 enum ScoreStore {
-    private static let key = "ScorePost.scores"
+    private static var key: String { LeagueScope.key("ScorePost.scores") }
 
     /// Keyed by TemplateKind.rawValue ("halftime", "final").
     static func load() -> [String: ScorePair] {

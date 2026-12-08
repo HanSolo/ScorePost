@@ -171,11 +171,18 @@ struct ControlsPanel: View {
                 teamButton(.away, project.awayTeam)
             }
 
-            if project.template.kind == .gameDay {
+            HStack(spacing: 8) {
                 TextField("Title", text: $project.title)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .focused($focused)
+                if project.hasCustomTitle {
+                    Button { project.resetTitle() } label: { Image(systemName: "arrow.counterclockwise") }
+                        .accessibilityLabel("Reset title")
+                }
+            }
+
+            if project.template.kind == .gameDay {
                 DatePicker("Date & time", selection: $project.date)
                 TextField("Address", text: $project.address, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
@@ -192,7 +199,7 @@ struct ControlsPanel: View {
                                value: $project.awayScore)
                 }
                 .frame(maxWidth: .infinity)
-                caption("\(project.template.name) score. It is saved, also when the app is closed.")
+                caption("\(project.template.name) score and title. They are saved, also when the app is closed.")
             }
         }
     }
@@ -288,7 +295,7 @@ struct ControlsPanel: View {
                        value: $project.textSettings.textScale, range: 0.5...1.5)
 
             HStack {
-                Text("Font")
+                Text(project.template.kind == .gameDay ? "Font" : "Title font")
                 Spacer()
                 Picker("Font", selection: $project.fontName) {
                     Text("System").tag("")
@@ -299,6 +306,19 @@ struct ControlsPanel: View {
                     project.textSettings = TextStyleSettings()
                 }
                 .labelStyle(.iconOnly)
+            }
+
+            if project.template.kind != .gameDay {
+                HStack {
+                    Text("Score font")
+                    Spacer()
+                    Picker("Score font", selection: $project.scoreFontChoice) {
+                        Text("Same as title").tag(String?.none)
+                        Text("System").tag(String?.some(""))
+                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                    }
+                    .pickerStyle(.menu)
+                }
             }
         }
     }

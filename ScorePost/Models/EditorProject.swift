@@ -27,9 +27,6 @@ final class EditorProject {
     var format    : CanvasFormat    = .portrait4x5
     var homeTeam  : TeamRef?
     var awayTeam  : TeamRef?
-    /// PostScript name of an imported font; empty = built-in system style.
-    var fontName  : String          = ""
-    var title     : String          = SampleTemplates.halftime.defaultTitle
     var date      : Date            = Date()
     var address   : String          = ""
 
@@ -59,13 +56,47 @@ final class EditorProject {
     }
     var snapGuide = SnapGuide()
 
+    /// The league the editor works in. Scores, looks, positions, photos and the chosen teams belong to it.
+    private(set) var leagueID: UUID? = LeagueScope.current
+
     init() {
-        // Halftime and final photos survive the app being ended in the background
+        loadSessionPhotos()
+        applyMaskFormat()
+        clampTransform()
+    }
+
+    /// Halftime and final photos survive the app being ended in the background.
+    private func loadSessionPhotos() {
         for kind in [TemplateKind.halftime, .final] {
             if let stored = SessionPhotoStore.shared.load(kind: kind) {
                 photoStates[kind] = PhotoState(image: stored.image, transform: stored.transform)
             }
         }
+    }
+
+    /// Switches to another league. Everything that is stored per league is reloaded: scores, looks, positions,
+    /// Game Day setups, the halftime/final photos and the last home and away team.
+    /// Pass the teams (at least those of the new league); the stored teams are looked up among them.
+    func switchLeague(to id: UUID, teams: [Team]) {
+        guard id != leagueID else { return }
+        LeagueScope.setCurrent(id)
+        leagueID      = id
+
+        scores        = ScoreStore.load()
+        looks         = LookStore.load()
+        textOffsets   = TextLayoutStore.load()
+        gameDaySetups = GameDaySetupStore.load()
+
+        photoStates   = [:]
+        loadSessionPhotos()
+
+        homeTeam      = nil
+        awayTeam      = nil
+        address       = ""
+        movingTexts   = false
+        snapGuide     = SnapGuide()
+
+        restoreTeams(teams)       // loads the Game Day photo and address of the stored home team
         applyMaskFormat()
         clampTransform()
     }
@@ -87,6 +118,22 @@ final class EditorProject {
             ScoreStore.save(scores)
         }
     }
+
+    // MARK: - Title
+
+    /// Title text of the current kind of post. It is saved per kind and league; until it is edited
+    /// it is the default of the template.
+    var title: String {
+        get { looks[template.kind.rawValue]?.title ?? template.defaultTitle }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].title = newValue == template.defaultTitle ? nil : newValue
+            LookStore.save(looks)
+        }
+    }
+
+    var hasCustomTitle: Bool { looks[template.kind.rawValue]?.title != nil }
+
+    func resetTitle() { title = template.defaultTitle }
 
     // MARK: - Overlay and layout
 
@@ -158,6 +205,21 @@ final class EditorProject {
             LookStore.save(looks)
         }
     }
+
+    /// Font of title, date/time and address (PostScript name; empty = built-in system style). Saved per kind of post.
+    var fontName: String {
+        get { textSettings.fontName ?? "" }
+        set { textSettings.fontName = newValue }
+    }
+
+    /// The user's choice for the score font: nil = same as the text font.
+    var scoreFontChoice: String? {
+        get { textSettings.scoreFontName }
+        set { textSettings.scoreFontName = newValue }
+    }
+
+    /// Font the scores are drawn with.
+    var scoreFontName: String { textSettings.scoreFontName ?? fontName }
 
     /// The variant before the user's offsets are applied.
     private var baseVariant: TemplateVariant? {
@@ -430,7 +492,6 @@ final class EditorProject {
 
     func select(template newTemplate: Template) {
         template = newTemplate
-        title    = newTemplate.defaultTitle
         applyMaskFormat()
         clampTransform()
     }
@@ -489,8 +550,8 @@ final class EditorProject {
 
     // MARK: - Remember the teams
 
-    private static let homeTeamKey = "ScorePost.homeTeamID"
-    private static let awayTeamKey = "ScorePost.awayTeamID"
+    private static var homeTeamKey: String { LeagueScope.key("ScorePost.homeTeamID") }
+    private static var awayTeamKey: String { LeagueScope.key("ScorePost.awayTeamID") }
 
     func selectAwayTeam(_ team: TeamRef?) {
         awayTeam = team
@@ -500,6 +561,9 @@ final class EditorProject {
     /// Puts back the teams of the last session (call when the app starts and when the team list loads).
     /// A home team that is already chosen is never replaced.
     func restoreTeams(_ teams: [Team]) {
+        // The league can be changed in the Library tab before the editor has followed: never mix the settings of
+        // two leagues (selectHomeTeam writes to the stores of the active league).
+        guard leagueID == LeagueScope.current else { return }
         func stored(_ key: String) -> Team? {
             guard let text = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: text) else { return nil }
             return teams.first { $0.id == id }

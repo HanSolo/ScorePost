@@ -49,7 +49,7 @@ struct CanvasView: View {
             let r = slot.rect.rect(in: canvas)
             for score in scores {
                 best = min(best, ScoreFontFitter.fittingSize(text           : score,
-                                                             fontName       : project.fontName,
+                                                             fontName       : project.scoreFontName,
                                                              maxSize        : r.height * slot.style.fontScale,
                                                              width          : r.width,
                                                              strokeFraction : slot.style.strokeWidth))
@@ -117,7 +117,7 @@ private struct SlotView: View {
         let isScore  = slot.kind.isScore && scoreFontSize != nil
         let fontSize = isScore ? scoreFontSize! : r.height * slot.style.fontScale
         return OutlinedText(text        : string,
-                            fontName    : project.fontName,
+                            fontName    : slot.kind.isScore ? project.scoreFontName : project.fontName,
                             fontSize    : fontSize,
                             fill        : Color(hex: slot.style.fillHex),
                             stroke      : slot.style.strokeHex.map { Color(hex: $0) },

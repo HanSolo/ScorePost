@@ -16,8 +16,9 @@ struct LibraryView: View {
     private enum ImportKind { case logos, font, overlays }
 
     @Environment(\.modelContext) private var context
-    @Query(sort: \Team.name) private var teams: [Team]
+    @Query(sort: \Team.name) private var allTeams: [Team]
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
+    @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
 
     @State private var logoItems      : [PhotosPickerItem] = []
     @State private var showLogoPhotos = false
@@ -27,6 +28,9 @@ struct LibraryView: View {
     @State private var message        : String?
 
     private var fontManager: FontManager { .shared }
+
+    /// Only the teams of the active league.
+    private var teams: [Team] { allTeams.filter { $0.leagueID?.uuidString == activeLeague } }
 
     private var importTypes: [UTType] {
         switch importKind {
@@ -59,6 +63,7 @@ struct LibraryView: View {
                         ForEach(fontManager.bundledFonts) { font in
                             Text(font.displayName).font(.custom(font.postScriptName, size: 22))
                         }
+                        NavigationLink("Font licenses") { FontLicensesView() }
                     }
                 }
 
@@ -82,6 +87,9 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    LeagueSwitcher { LeagueScope.setCurrent($0) }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("From Photos", systemImage: "photo") { showLogoPhotos = true }

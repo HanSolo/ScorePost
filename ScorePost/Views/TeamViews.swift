@@ -38,9 +38,13 @@ struct TeamPickerSheet: View {
     let side   : TeamSide
     let onPick : (TeamRef?) -> Void
 
-    @Query(sort: \Team.name) private var teams: [Team]
+    @Query(sort: \Team.name) private var allTeams: [Team]
+    @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
+
+    /// Only the teams of the active league.
+    private var teams: [Team] { allTeams.filter { $0.leagueID?.uuidString == activeLeague } }
 
     private var filtered: [Team] {
         search.isEmpty ? teams : teams.filter {
@@ -76,6 +80,7 @@ struct TeamPickerSheet: View {
 
 struct TeamEditView: View {
     @Bindable var team: Team
+    @Query(sort: [SortDescriptor(\League.sortOrder), SortDescriptor(\League.createdAt)]) private var leagues: [League]
 
     var body: some View {
         Form {
@@ -90,6 +95,15 @@ struct TeamEditView: View {
                     .autocorrectionDisabled()
                 TextField("City (shown next to the score)", text: $team.city)
                     .autocorrectionDisabled()
+            }
+            if leagues.count > 1 {
+                Section("League") {
+                    Picker("League", selection: $team.leagueID) {
+                        ForEach(leagues) { league in
+                            Text(league.name).tag(Optional(league.id))
+                        }
+                    }
+                }
             }
         }
         .navigationTitle(team.name)

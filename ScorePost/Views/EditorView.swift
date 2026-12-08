@@ -31,7 +31,8 @@ enum EditorSheet: Identifiable {
 
 struct EditorView: View {
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
-    @Query(sort: \Team.name) private var teams: [Team]
+    @Query(sort: \Team.name) private var allTeams: [Team]
+    @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
 
     @State private var project      = EditorProject()
     @State private var photoItem    : PhotosPickerItem?
@@ -40,6 +41,19 @@ struct EditorView: View {
     @State private var saving       = false
     @State private var message      : String?
     @AppStorage("exportAsJPEG") private var exportAsJPEG = false
+
+    /// Only the teams of the active league.
+    private var teams: [Team] { allTeams.filter { $0.leagueID?.uuidString == activeLeague } }
+
+    private func switchLeague(to id: UUID) {
+        project.switchLeague(to: id, teams: allTeams.filter { $0.leagueID == id })
+    }
+
+    /// The league can also be changed in the Library tab: follow it when this tab shows up again.
+    private func syncLeague() {
+        guard let id = UUID(uuidString: activeLeague), id != project.leagueID else { return }
+        switchLeague(to: id)
+    }
 
     private var templateBinding: Binding<UUID> {
         Binding(get: { project.template.id },
@@ -75,6 +89,9 @@ struct EditorView: View {
             .navigationTitle("ScorePost")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    LeagueSwitcher { switchLeague(to: $0) }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { Task { await save() } } label: {
                         Label("Save to Photos", systemImage: "square.and.arrow.down")
@@ -96,9 +113,11 @@ struct EditorView: View {
             }
             // Overlays can be renamed, resized or deleted in the Library: pick up the changes.
             .onAppear {
+                syncLeague()
                 project.refreshMasks(masks)
                 project.restoreTeams(teams)
             }
+            .onChange(of: activeLeague) { _, _ in syncLeague() }
             .onChange(of: teams.map(\.id)) { _, _ in project.restoreTeams(teams) }
             .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
             .onChange(of: photoItem) { _, item in
