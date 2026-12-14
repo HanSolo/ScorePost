@@ -27,7 +27,10 @@ final class EditorProject {
     var format    : CanvasFormat    = .portrait4x5
     var homeTeam  : TeamRef?
     var awayTeam  : TeamRef?
-    var date      : Date            = Date()
+    /// Remembered (per league) so the chosen game date and time are still there next time.
+    var date      : Date            = GameDayDateStore.load() ?? Date() {
+        didSet { GameDayDateStore.save(date) }
+    }
     var address   : String          = ""
 
     /// One photo per kind of post (halftime, final, game day).
@@ -102,6 +105,7 @@ final class EditorProject {
         looks         = LookStore.load()
         textOffsets   = TextLayoutStore.load()
         gameDaySetups = GameDaySetupStore.load()
+        date          = GameDayDateStore.load() ?? Date()
 
         photoStates   = [:]
         loadSessionPhotos()
@@ -250,6 +254,18 @@ final class EditorProject {
                 }
             }
             if !kind.isScore, kind != .separator, ts.textOutlined == true { style.hollow = true }
+            if kind == .address {
+                // A long address that would shrink a lot goes on two centered rows; the frame grows upwards
+                let canvas: CGSize = format.size
+                let rect: NormalizedRect = result.slots[i].rect
+                let wide: CGFloat = CGFloat(rect.width) * canvas.width
+                let size: CGFloat = CGFloat(rect.height) * canvas.height * CGFloat(style.fontScale)
+                if AddressWrap.needsTwoLines(text: address, fontName: fontName, fontSize: size, width: wide) {
+                    style.twoLines = true
+                    result.slots[i].rect.y      -= rect.height
+                    result.slots[i].rect.height *= 2
+                }
+            }
             result.slots[i].style = style
         }
         return result

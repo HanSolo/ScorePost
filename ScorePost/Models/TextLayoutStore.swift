@@ -45,6 +45,21 @@ struct GameDaySetup: Codable, Equatable {
 }
 
 
+/// The date and time of the Game Day post, remembered per league.
+enum GameDayDateStore {
+    private static var key: String { LeagueScope.key("ScorePost.gameDayDate") }
+
+    static func load() -> Date? {
+        guard UserDefaults.standard.object(forKey: key) != nil else { return nil }
+        return Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: key))
+    }
+
+    static func save(_ date: Date) {
+        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: key)
+    }
+}
+
+
 enum GameDaySetupStore {
     private static var key: String { LeagueScope.key("ScorePost.gameDaySetups") }
 

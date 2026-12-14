@@ -118,7 +118,16 @@ private struct SlotView: View {
             case .title     : text(project.title, r)
             case .dateTime  : text(PostDateFormat.date.string(from: project.date), r)
             case .time      : text(PostDateFormat.time.string(from: project.date), r)
-            case .address   : text(project.address, r)
+            case .address   :
+                if slot.style.twoLines == true, let rows = AddressWrap.split(project.address) {
+                    let half = CGRect(x: 0, y: 0, width: r.width, height: r.height / 2)
+                    AnyView(VStack(spacing: 0) {
+                        text(rows.0, half).frame(width: half.width, height: half.height)
+                        text(rows.1, half).frame(width: half.width, height: half.height)
+                    })
+                } else {
+                    text(project.address, r)
+                }
             case .versus    : text("vs", r)
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
             case .sponsor   : sponsorImage

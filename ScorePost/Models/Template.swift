@@ -130,6 +130,8 @@ struct SlotStyle: Codable, Hashable {
     var boxHex      : String?
     /// Score only: draw the digits as an outline without fill (e.g. the losing score).
     var hollow      : Bool?
+    /// Address only: show on two centered rows (the frame is twice as high, the font size stays).
+    var twoLines    : Bool?
 }
 
 

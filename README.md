@@ -41,6 +41,15 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   Saved per post type and league (`TextStyleSettings.scoreFillHex/scoreBox/scoreBoxHex`).
   Each score can be drawn as an outline without fill (real glyph paths, `HollowText`) and has its own digit and box color;
   the outline is not combined with the box. The Texts page can draw title, date, time, address and "vs" as an outline too.
+
+**Game Day**
+- Logos side by side or stacked with "vs", title, date (dd.MM.yyyy) and time on a second row, address
+  (shown and movable only when it has text). Switches for Date & time and Address.
+- Date and time are remembered per league (`GameDayDateStore`). A long address that would shrink below 70 % of its size is
+  shown on two centered rows (`AddressWrap`, split after a comma if possible).
+
+**Text**
+- **Title text:** editable per post type (default HALFTIME, FINAL, GAME DAY), saved per league, reset button.
 - **Text tool:** two pages (Game Day has only the first). *Texts*: Style Filled or Outlined (outlined = transparent fill, the
   color becomes the line color), Color, Border (dark border around filled letters), title size, title font. *Scores*: score size,
   score font, colored box switch, one row per score (Home/Away: Filled or Outlined, digit color, box color), Border for filled
@@ -92,6 +101,7 @@ Keys carry the league id as suffix (`ScorePost.scores.<league id>`), session pho
 | What | Where |
 |---|---|
 | Scores, looks (overlay, arrangement, title text, text style with title/score fonts, switches, logo size) | UserDefaults (`ScorePost.scores`, `ScorePost.looks`) |
+| Game Day date and time | UserDefaults (`ScorePost.gameDayDate`, per league) |
 | Text/logo positions | UserDefaults (`ScorePost.textOffsets`, Game Day per home team in `ScorePost.gameDaySetups`) |
 | Last teams, active league | UserDefaults (`ScorePost.homeTeamID`, `ScorePost.awayTeamID`, `ScorePost.activeLeagueID`) |
 | Teams, leagues, overlays, sponsors | SwiftData (`Team`, `League`, `MaskItem`, `Sponsor`); sponsor choice and size in `ScorePost.looks` |
@@ -123,23 +133,3 @@ DINbek Black (derived from FF DIN, commercial).
 ScorePost is released under the Apache License 2.0 (see `LICENSE` in the repository). The bundled fonts keep their own
 license, the SIL Open Font License 1.1 (see Fonts and licenses). Team logos, sponsor logos and overlays are not part of
 the app and stay with their owners.
-
-## Not built yet
-
-- Restore the selected tab and format across launches
-- Reorder leagues (they are sorted by creation order)
-- Set results for volleyball (several set scores per post), sport-specific templates
-- Seasons, template import/export, iCloud sync (models are CloudKit-compatible), undo
-- German localization, dark/tinted app icon variants, unit tests for `PhotoTransform`
-- App Store material: German texts, screenshots, privacy policy URL
-- A button that centers a logo over its score in one tap; touch offset while dragging so the finger does not hide the item
-
-## Status
-
-Written without access to Xcode, never compiled by the author of the code. Expect a few compiler fixes after changes.
-Confirmed on a device: the league layer (migration of existing data, switching, logo import per league, deleting a league),
-score box, logos above scores, moving logos and scores with the alignment lines, independent title size, collapsible library.
-After replacing files always use Product > Clean Build Folder (a stale build once hid a finished change).
-Still to check on a device: photo gestures, export size (1080 px wide), the new fonts in the export (especially Tektur at
-small sizes), Large logo size, 1.91:1 and stacked Game Day layouts, dragging the address on Game Day, the sponsor logo in
-the 9:16 safe zone, "Logos above" with imported overlays whose box is low.
