@@ -24,7 +24,8 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - **Formats:** 4:5, 3:4, 1:1, 1.91:1, 9:16 (1080 px wide export, PNG or JPEG).
 - **Photo:** pinch to zoom, drag to pan, double tap to reset. Halftime/final photos survive app termination;
   Game Day photos are stored per home team.
-- **Overlay:** built-in gradient mask or your own transparent PNG (format, orientation and box are auto-detected).
+- **Darkness:** Layout tool, slider for the built-in overlay (0 to 100 %): how strongly its dark gradient dims the photo. Default 100 % for halftime/final, 40 % for Game Day. Saved per post type and league (`KindLook.dim`).
+- **Overlay:** built-in gradient mask or your own transparent PNG (format, orientation and box are auto-detected); import from Files or from Photos (the raw file data is read, so PNG transparency is kept; JPEG/HEIC copies without transparency are rejected with a message). Sponsor logos can be imported from Files or Photos too.
 - **Teams:** logo import (trim and fit to square PNG), SwiftData teams per league, last selected home/away team is remembered per league.
 
 **Layout (Halftime/Final)**
@@ -34,19 +35,16 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   Line switch becomes a "vs" between the scores; the band is taller (`stackedSlots` in `SampleTemplates`).
   Saved per post type and league (`KindLook.logosAbove`).
 - **Switches:** Logos, Title, Line (separator between the scores); logo size presets small, medium, large.
-- **Score box:** Text tool, Box switch. Each score gets a sharp-cornered colored box (default yellow) behind the digits, both
+- **Score box:** Text tool, Scores page, box switch. Each score gets a sharp-cornered colored box (default yellow) behind the digits, both
   boxes the same size; the digit color is chosen separately (switching the box on sets black if none was chosen). The box
   replaces the soft plates and the outline of the scores; the digits are drawn smaller to leave room (`ScoreBoxMetrics`).
   Saved per post type and league (`TextStyleSettings.scoreFillHex/scoreBox/scoreBoxHex`).
-
-**Game Day**
-- Logos side by side or stacked with "vs", title, date (dd.MM.yyyy) and time on a second row, address
-  (shown and movable only when it has text). Switches for Date & time and Address.
-
-**Text**
-- **Title text:** editable per post type (default HALFTIME, FINAL, GAME DAY), saved per league, reset button.
-- **Text tool:** per post type fill color, outline, title size, score size (both scores always share one size), title font
-  and independent score font, all saved per post type and league.
+  Each score can be drawn as an outline without fill (real glyph paths, `HollowText`) and has its own digit and box color;
+  the outline is not combined with the box. The Texts page can draw title, date, time, address and "vs" as an outline too.
+- **Text tool:** two pages (Game Day has only the first). *Texts*: Style Filled or Outlined (outlined = transparent fill, the
+  color becomes the line color), Color, Border (dark border around filled letters), title size, title font. *Scores*: score size,
+  score font, colored box switch, one row per score (Home/Away: Filled or Outlined, digit color, box color), Border for filled
+  digits. A reset button next to the page switch restores all text settings. All saved per post type and league.
 - **Title size:** 30 to 250 %, scales only the title, independent of logo size and scores. Its frame grows with it (from
   the edge next to the scores) and may be wider than the page margins.
 - **Font menus:** the chosen font is shown on one line, long names are shortened in the middle.
@@ -56,6 +54,9 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - Game Day: title, date & time, address, the logo group. Halftime/final: title, each team logo, each score, the line or
   "vs". Sponsor logo on every post type. Positions are kept per post type, format and arrangement.
 - Orange dashed frames mark movable items; double tap resets, "Reset positions" restores the defaults.
+- **Grid:** Layout tool, "Snap to grid" with cell sizes 2.5, 5 or 10 % of the canvas width (square cells, one setting for the whole app).
+  The grid is shown faintly while editing and clearer while dragging. Logos snap with an edge or their center, texts and
+  scores with their center. Order of priority: canvas center, other items, grid.
 - Snapping with haptic ticks: to the center of the canvas (cyan lines), and to other items (pink lines): center to center,
   and edge to edge between logos, e.g. a logo centered over its score.
 
@@ -63,6 +64,9 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - Optional extra layer for sponsored games. Sponsor logos (PNG with transparency) are imported in the Library (trimmed,
   aspect ratio kept) and shared by all leagues. Per post type and league you choose the sponsor, its size (8 to 50 % of
   the width) and, by dragging, its position. It is drawn on top of everything.
+
+**About**
+- Info button in the Library toolbar: app icon, version and build, privacy note, Apache 2.0 notice, link to the font licenses (`AboutView`).
 
 **Library**
 - Teams, Sponsors, Overlays, Built-in fonts and My fonts; each section collapses with a tap on its header, the state is remembered.
@@ -100,7 +104,7 @@ Keys carry the league id as suffix (`ScorePost.scores.<league id>`), session pho
 | Models | `Template`, `SampleTemplates`, `CanvasFormat`, `PhotoTransform`, `EditorProject`, `Mask`, `TextLayoutStore`, `Team`, `League`, `Sponsor` | Templates with normalized slots (layout engine in `SampleTemplates`), editor state, looks, positions, SwiftData models |
 | Rendering | `CanvasView`, `OutlinedText`, `ScoreFontFitter`, `MaskProvider`, `ExportRenderer` | One view renders preview and export (layers: photo, mask, slots) |
 | Services | `LogoProcessor`, `LogoStore`, `MaskProcessor`, `MaskStore`, `FontManager`, `PhotoSaver`, `ScoreStore`, `LeagueScope`, `SessionPhotoStore`, `GameDayPhotoStore`, `TemplateStore` | Image processing, persistence, font registration, add-only save to Photos |
-| Views | `RootView`, `EditorView`, `PreviewArea`, `ControlsPanel`, `LibraryView`, `MaskViews`, `TeamViews`, `LeagueViews`, `SponsorViews` | Editor with tool bar (Photo, Match, Layout, Text, Output), library for logos, overlays and fonts |
+| Views | `RootView`, `EditorView`, `PreviewArea`, `ControlsPanel`, `LibraryView`, `MaskViews`, `TeamViews`, `LeagueViews`, `SponsorViews`, `AboutView` | Editor with tool bar (Photo, Match, Layout, Text, Output), library for logos, overlays and fonts |
 | Support | `AppDirectories`, `Color+Hex`, `ImageLoader`, `PostDateFormat` | Helpers; date format is fixed (`dd.MM.yyyy`, `HH:mm`, en_US_POSIX) |
 
 Built-in templates: Halftime, Final, Game Day, each for all five formats. The built-in mask is drawn in code.
@@ -119,3 +123,23 @@ DINbek Black (derived from FF DIN, commercial).
 ScorePost is released under the Apache License 2.0 (see `LICENSE` in the repository). The bundled fonts keep their own
 license, the SIL Open Font License 1.1 (see Fonts and licenses). Team logos, sponsor logos and overlays are not part of
 the app and stay with their owners.
+
+## Not built yet
+
+- Restore the selected tab and format across launches
+- Reorder leagues (they are sorted by creation order)
+- Set results for volleyball (several set scores per post), sport-specific templates
+- Seasons, template import/export, iCloud sync (models are CloudKit-compatible), undo
+- German localization, dark/tinted app icon variants, unit tests for `PhotoTransform`
+- App Store material: German texts, screenshots, privacy policy URL
+- A button that centers a logo over its score in one tap; touch offset while dragging so the finger does not hide the item
+
+## Status
+
+Written without access to Xcode, never compiled by the author of the code. Expect a few compiler fixes after changes.
+Confirmed on a device: the league layer (migration of existing data, switching, logo import per league, deleting a league),
+score box, logos above scores, moving logos and scores with the alignment lines, independent title size, collapsible library.
+After replacing files always use Product > Clean Build Folder (a stale build once hid a finished change).
+Still to check on a device: photo gestures, export size (1080 px wide), the new fonts in the export (especially Tektur at
+small sizes), Large logo size, 1.91:1 and stacked Game Day layouts, dragging the address on Game Day, the sponsor logo in
+the 9:16 safe zone, "Logos above" with imported overlays whose box is low.

@@ -157,6 +157,16 @@ struct TextStyleSettings: Codable, Equatable {
     var scoreBox      : Bool?
     /// Color of the box. nil = yellow.
     var scoreBoxHex   : String?
+    /// Individual colors that override the shared score colors. nil = use the shared color.
+    var homeScoreFillHex : String?
+    var awayScoreFillHex : String?
+    var homeScoreBoxHex  : String?
+    var awayScoreBoxHex  : String?
+    /// Draw a score as an outline without fill (each score on its own). Not with a box.
+    var homeScoreOutlined : Bool?
+    var awayScoreOutlined : Bool?
+    /// Draw the other texts (title, date, time, address, "vs") as an outline without fill.
+    var textOutlined      : Bool?
 }
 
 

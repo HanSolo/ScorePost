@@ -147,16 +147,27 @@ private struct SlotView: View {
         }
     }
 
-    private func text(_ string: String, _ r: CGRect) -> some View {
+    private func text(_ string: String, _ r: CGRect) -> AnyView {
         let isScore  = slot.kind.isScore && scoreFontSize != nil
         let fontSize = isScore ? scoreFontSize! : r.height * slot.style.fontScale
-        return OutlinedText(text        : string,
+        if slot.style.hollow == true {
+            // Outline only. Scores keep their shared size; other texts shrink to fit the width.
+            let name: String = slot.kind.isScore ? project.scoreFontName : project.fontName
+            var size: CGFloat = fontSize
+            if !isScore {
+                let width: CGFloat = ScoreFontFitter.textWidth(text: string, fontName: name, size: fontSize)
+                if width > r.width, width > 0 { size = fontSize * r.width / width }
+            }
+            return AnyView(HollowText(text: string, fontName: name, fontSize: size,
+                                      color: Color(hex: slot.style.fillHex), size: r.size))
+        }
+        return AnyView(OutlinedText(text        : string,
                             fontName    : slot.kind.isScore ? project.scoreFontName : project.fontName,
                             fontSize    : fontSize,
                             fill        : Color(hex: slot.style.fillHex),
                             stroke      : slot.style.strokeHex.map { Color(hex: $0) },
                             strokeWidth : fontSize * slot.style.strokeWidth,
                             size        : r.size,
-                            shrinkToFit : !isScore)
+                            shrinkToFit : !isScore))
     }
 }

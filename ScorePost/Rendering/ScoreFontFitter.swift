@@ -45,7 +45,7 @@ enum ScoreFontFitter {
     }
 
     /// UIKit twin of `Font.scorePost`, used only for measuring.
-    private static func uiFont(_ name: String, size: CGFloat) -> UIFont {
+    static func uiFont(_ name: String, size: CGFloat) -> UIFont {
         if !name.isEmpty, let font = UIFont(name: name, size: size) { return font }
         var font = UIFont.systemFont(ofSize: size, weight: .heavy)
         if let rounded = font.fontDescriptor.withDesign(.rounded) {

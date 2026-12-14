@@ -39,6 +39,27 @@ struct PreviewArea: View {
                     }
                     .allowsHitTesting(false)
 
+                    // Grid (only if switched on): faint while editing, clearer while dragging
+                    if project.gridOn {
+                        let stepX: CGFloat = CGFloat(project.gridStep) * size.width * scale
+                        let width: CGFloat = size.width * scale
+                        let height: CGFloat = size.height * scale
+                        Path { path in
+                            var x: CGFloat = stepX
+                            while x < width - 0.5 {
+                                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: height))
+                                x += stepX
+                            }
+                            var y: CGFloat = stepX
+                            while y < height - 0.5 {
+                                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: width, y: y))
+                                y += stepX
+                            }
+                        }
+                        .stroke(Color.white.opacity(textDrag == nil ? 0.18 : 0.38), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                    }
+
                     // Center guides, only while an item is exactly centered
                     if project.snapGuide.vertical {
                         Rectangle().fill(Color.cyan)

@@ -128,6 +128,8 @@ struct SlotStyle: Codable, Hashable {
     var fontScale   : Double  = 0.9
     /// Score only: color of the box behind the digits. nil = no box.
     var boxHex      : String?
+    /// Score only: draw the digits as an outline without fill (e.g. the losing score).
+    var hollow      : Bool?
 }
 
 

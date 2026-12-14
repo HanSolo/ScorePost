@@ -48,6 +48,7 @@ struct ControlsPanel: View {
     let pickSponsor            : () -> Void
 
     @State private var tool: EditorTool = .photo
+    @State private var textPage: TextPage = .texts
     @FocusState private var focused: Bool
 
     private var fontManager: FontManager { .shared }
@@ -298,6 +299,20 @@ struct ControlsPanel: View {
                 sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5)
             }
 
+            // Snap to a grid while moving things
+            HStack(spacing: 12) {
+                Toggle("Snap to grid", isOn: $project.gridOn)
+                if project.gridOn {
+                    Picker("Grid size", selection: $project.gridStep) {
+                        Text("2.5 %").tag(0.025)
+                        Text("5 %").tag(0.05)
+                        Text("10 %").tag(0.10)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 190)
+                }
+            }
+
             HStack {
                 caption("Drag texts, logos, scores and the sponsor logo in the preview to move them.")
                 Spacer()
@@ -311,32 +326,67 @@ struct ControlsPanel: View {
 
     // MARK: - Text (color, size, font)
 
+    private enum TextPage: String, CaseIterable, Identifiable {
+        case texts = "Texts", scores = "Scores"
+        var id: String { rawValue }
+    }
+
     private var textPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                ColorPicker("Text", selection: colorBinding(\.fillHex), supportsOpacity: false)
-                ColorPicker("Outline", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                    .disabled(!project.textSettings.outline)
-                Toggle("Outline", isOn: $project.textSettings.outline)
-                    .toggleStyle(.button)
-            }
-
+            // Texts (title, date, address) and scores have their own page; Game Day has no scores
             if project.template.kind != .gameDay {
-                sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.5...1.0)
-
-                // Scores in a colored box, e.g. black digits on yellow
                 HStack(spacing: 12) {
-                    ColorPicker("Score", selection: scoreColorBinding, supportsOpacity: false)
-                    Toggle("Box", isOn: scoreBoxBinding)
-                        .toggleStyle(.button)
-                    ColorPicker("Box color", selection: scoreBoxColorBinding, supportsOpacity: false)
-                        .disabled(project.textSettings.scoreBox != true)
+                    Picker("Page", selection: $textPage) {
+                        ForEach(TextPage.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
+                        project.textSettings = TextStyleSettings()
+                    }
+                    .labelStyle(.iconOnly)
                 }
             }
+
+            if project.template.kind == .gameDay || textPage == .texts {
+                textsPage
+            } else {
+                scoresPage
+            }
+        }
+    }
+
+    // MARK: Texts page
+
+    private var textsPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Filled, or only the outline of the letters (transparent fill)
+            HStack(spacing: 12) {
+                Text("Style").frame(width: 56, alignment: .leading)
+                Picker("Style", selection: outlinedBinding(\.textOutlined)) {
+                    Text("Filled").tag(false)
+                    Text("Outlined").tag(true)
+                }
+                .pickerStyle(.segmented)
+                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false)
+                    .labelsHidden()
+            }
+
+            // A dark edge around filled letters (not used for outlined letters)
+            if !(project.textSettings.textOutlined == true) {
+                HStack(spacing: 12) {
+                    Text("Border").frame(width: 56, alignment: .leading)
+                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(!project.textSettings.outline)
+                    Spacer()
+                }
+            }
+
             sizeSlider(project.template.kind == .gameDay ? "Text size" : "Title size",
                        value: $project.textSettings.textScale, range: 0.3...2.5)
 
-            // Both font rows share one layout: label left, the chosen font on one line (long names are cut) right
             HStack(spacing: 8) {
                 Text(project.template.kind == .gameDay ? "Font" : "Title font")
                 Spacer(minLength: 8)
@@ -346,26 +396,78 @@ struct ControlsPanel: View {
                         ForEach(fontManager.allFonts) { Text($0.displayName).tag($0.postScriptName) }
                     }
                 }
-                Button("Reset", systemImage: "arrow.counterclockwise") {
-                    project.textSettings = TextStyleSettings()
-                }
-                .labelStyle(.iconOnly)
-                .frame(width: 28)
             }
 
-            if project.template.kind != .gameDay {
-                HStack(spacing: 8) {
-                    Text("Score font")
-                    Spacer(minLength: 8)
-                    fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
-                        Picker("Score font", selection: $project.scoreFontChoice) {
-                            Text("Same as title").tag(String?.none)
-                            Text("System").tag(String?.some(""))
-                            ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
-                        }
+            if project.template.kind == .gameDay {
+                HStack {
+                    Spacer()
+                    Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
+                        project.textSettings = TextStyleSettings()
                     }
-                    Color.clear.frame(width: 28, height: 1)       // same width as the reset button above
+                    .font(.footnote)
                 }
+            }
+        }
+    }
+
+    // MARK: Scores page
+
+    private var scoresPage: some View {
+        let boxOn: Bool = project.textSettings.scoreBox == true
+        return VStack(alignment: .leading, spacing: 12) {
+            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.5...1.0)
+
+            HStack(spacing: 8) {
+                Text("Score font")
+                Spacer(minLength: 8)
+                fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
+                    Picker("Score font", selection: $project.scoreFontChoice) {
+                        Text("Same as title").tag(String?.none)
+                        Text("System").tag(String?.some(""))
+                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                    }
+                }
+            }
+
+            Toggle("Colored box behind the scores", isOn: scoreBoxBinding)
+
+            scoreRow("Home", home: true, boxOn: boxOn)
+            scoreRow("Away", home: false, boxOn: boxOn)
+
+            // Dark edge around filled digits (shared with the texts)
+            if !boxOn {
+                HStack(spacing: 12) {
+                    Text("Border").frame(width: 56, alignment: .leading)
+                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(!project.textSettings.outline)
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    /// One score: filled or outlined, the digit color and, with a box, the box color.
+    private func scoreRow(_ title: String, home: Bool, boxOn: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(title).frame(width: 56, alignment: .leading)
+            if boxOn {
+                Spacer()
+            } else {
+                Picker(title, selection: outlinedBinding(home ? \.homeScoreOutlined : \.awayScoreOutlined)) {
+                    Text("Filled").tag(false)
+                    Text("Outlined").tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
+            Image(systemName: "textformat").foregroundStyle(.secondary)
+            ColorPicker("\(title) color", selection: ownScoreColorBinding(home: home), supportsOpacity: false)
+                .labelsHidden()
+            if boxOn {
+                Image(systemName: "square.fill").foregroundStyle(.secondary)
+                ColorPicker("\(title) box color", selection: ownScoreBoxBinding(home: home), supportsOpacity: false)
+                    .labelsHidden()
             }
         }
     }
@@ -411,15 +513,42 @@ struct ControlsPanel: View {
                 set: { project.textSettings[keyPath: keyPath] = $0.hexString })
     }
 
-    /// Digit color; follows the text color until the user picks one.
-    private var scoreColorBinding: Binding<Color> {
-        Binding(get: { Color(hex: project.textSettings.scoreFillHex ?? project.textSettings.fillHex) },
-                set: { project.textSettings.scoreFillHex = $0.hexString })
+    /// An on/off switch stored as an optional flag in the text style (nil = off).
+    private func outlinedBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Bool?>) -> Binding<Bool> {
+        Binding(get: { project.textSettings[keyPath: keyPath] == true },
+                set: { on in
+                    var settings: TextStyleSettings = project.textSettings
+                    settings[keyPath: keyPath] = on
+                    project.textSettings = settings
+                })
     }
 
-    private var scoreBoxColorBinding: Binding<Color> {
-        Binding(get: { Color(hex: project.textSettings.scoreBoxHex ?? "#FFE600") },
-                set: { project.textSettings.scoreBoxHex = $0.hexString })
+    /// Digit color of one score; falls back to the shared score color.
+    private func ownScoreColorBinding(home: Bool) -> Binding<Color> {
+        Binding(get: {
+                    let settings: TextStyleSettings = project.textSettings
+                    let own: String? = home ? settings.homeScoreFillHex : settings.awayScoreFillHex
+                    return Color(hex: own ?? settings.scoreFillHex ?? settings.fillHex)
+                },
+                set: { newColor in
+                    var settings: TextStyleSettings = project.textSettings
+                    if home { settings.homeScoreFillHex = newColor.hexString } else { settings.awayScoreFillHex = newColor.hexString }
+                    project.textSettings = settings
+                })
+    }
+
+    /// Box color of one score; falls back to the shared box color.
+    private func ownScoreBoxBinding(home: Bool) -> Binding<Color> {
+        Binding(get: {
+                    let settings: TextStyleSettings = project.textSettings
+                    let own: String? = home ? settings.homeScoreBoxHex : settings.awayScoreBoxHex
+                    return Color(hex: own ?? settings.scoreBoxHex ?? "#FFE600")
+                },
+                set: { newColor in
+                    var settings: TextStyleSettings = project.textSettings
+                    if home { settings.homeScoreBoxHex = newColor.hexString } else { settings.awayScoreBoxHex = newColor.hexString }
+                    project.textSettings = settings
+                })
     }
 
     /// Switching the box on also makes the digits black if the user has not chosen a digit color yet.

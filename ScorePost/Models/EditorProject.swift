@@ -60,6 +60,18 @@ final class EditorProject {
     }
     var snapGuide = SnapGuide()
 
+    /// Snap to a grid while moving things (one setting for the whole app). `gridStep` is the cell width as a
+    /// fraction of the canvas width; the cells are square.
+    var gridOn: Bool = UserDefaults.standard.bool(forKey: "ScorePost.grid.on") {
+        didSet { UserDefaults.standard.set(gridOn, forKey: "ScorePost.grid.on") }
+    }
+    var gridStep: Double = {
+        let stored: Double = UserDefaults.standard.double(forKey: "ScorePost.grid.step")
+        return stored > 0 ? stored : 0.05
+    }() {
+        didSet { UserDefaults.standard.set(gridStep, forKey: "ScorePost.grid.step") }
+    }
+
     /// The league the editor works in. Scores, looks, positions, photos and the chosen teams belong to it.
     private(set) var leagueID: UUID? = LeagueScope.current
 
@@ -224,14 +236,20 @@ final class EditorProject {
                 result.slots[i].rect = r
             }
             if kind.isScore {
-                style.fillHex = ts.scoreFillHex ?? ts.fillHex
+                let isHome: Bool    = kind == .homeScore
+                let ownFill: String? = isHome ? ts.homeScoreFillHex : ts.awayScoreFillHex
+                let ownBox : String? = isHome ? ts.homeScoreBoxHex  : ts.awayScoreBoxHex
+                style.fillHex = ownFill ?? ts.scoreFillHex ?? ts.fillHex
+                let outlined: Bool? = isHome ? ts.homeScoreOutlined : ts.awayScoreOutlined
+                if outlined == true, ts.scoreBox != true { style.hollow = true }
                 if ts.scoreBox == true {
                     // Colored box behind the digits: no outline, smaller digits so the box has room around them
-                    style.boxHex     = ts.scoreBoxHex ?? "#FFE600"
+                    style.boxHex     = ownBox ?? ts.scoreBoxHex ?? "#FFE600"
                     style.strokeHex  = nil
                     style.fontScale *= ScoreBoxMetrics.fontFactor
                 }
             }
+            if !kind.isScore, kind != .separator, ts.textOutlined == true { style.hollow = true }
             result.slots[i].style = style
         }
         return result
@@ -504,6 +522,24 @@ final class EditorProject {
             o.dy += hit.delta
             guide.linesY = [hit.line]
         }
+
+        // Grid: blocks snap with an edge or their center, texts and scores with their center
+        if gridOn {
+            let m2: CGRect = r.offsetBy(dx: o.dx, dy: o.dy)
+            let stepX: Double = gridStep
+            let stepY: Double = gridStep * Double(format.size.width / format.size.height)
+            let block: Bool = isBlock(target)
+            if !guide.vertical, guide.linesX.isEmpty,
+               let hit = gridSnap(block ? [m2.minX, m2.midX, m2.maxX] : [m2.midX], step: stepX) {
+                o.dx += hit.delta
+                guide.linesX = [hit.line]
+            }
+            if !guide.horizontal, guide.linesY.isEmpty,
+               let hit = gridSnap(block ? [m2.minY, m2.midY, m2.maxY] : [m2.midY], step: stepY) {
+                o.dy += hit.delta
+                guide.linesY = [hit.line]
+            }
+        }
         o = clamped(o, rect: r, target: target)
 
         if (guide.vertical && !snapGuide.vertical) || (guide.horizontal && !snapGuide.horizontal)
@@ -521,6 +557,19 @@ final class EditorProject {
     }
 
     private enum Axis { case x, y }
+
+    /// The nearest grid line for any of the values (closer than 40 % of a cell, at most 1.2 % of the canvas).
+    private func gridSnap(_ values: [Double], step: Double) -> (delta: Double, line: Double)? {
+        guard step > 0 else { return nil }
+        let limit: Double = min(0.012, step * 0.4)
+        var best: (delta: Double, line: Double)?
+        for v in values {
+            let line: Double = (v / step).rounded() * step
+            let d: Double = line - v
+            if abs(d) < limit, best == nil || abs(d) < abs(best!.delta) { best = (d, line) }
+        }
+        return best
+    }
 
     /// Logos and the logo group are blocks whose edges are meaningful; texts and scores only line up by their centers.
     private func isBlock(_ target: MoveTarget) -> Bool {
