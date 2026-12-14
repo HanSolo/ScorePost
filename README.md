@@ -54,6 +54,11 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   color becomes the line color), Color, Border (dark border around filled letters), title size, title font. *Scores*: score size,
   score font, colored box switch, one row per score (Home/Away: Filled or Outlined, digit color, box color), Border for filled
   digits. A reset button next to the page switch restores all text settings. All saved per post type and league.
+- **Game Day logo placement:** Grouped (side by side or stacked, moved as a group) or Free (each logo and the "vs" on its
+  own, with grid, snap and guides; "vs" hidden by default). Switching to Free keeps the current positions
+  (`GameDaySetup.logosFree`, `freeVersus`).
+- **Game Day sizes:** title, date & time, "vs" and address each have their own size slider (30 to 250 %); on
+  halftime/final with logos above the scores the "vs" has one too (`dateScale`, `vsScale`, `addressScale`).
 - **Title size:** 30 to 250 %, scales only the title, independent of logo size and scores. Its frame grows with it (from
   the edge next to the scores) and may be wider than the page margins.
 - **Font menus:** the chosen font is shown on one line, long names are shortened in the middle.

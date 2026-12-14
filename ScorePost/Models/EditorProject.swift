@@ -204,7 +204,7 @@ final class EditorProject {
         // (or is not a number) can never push an item out of the canvas.
         let base = result.slots
         for i in result.slots.indices {
-            guard let target = result.slots[i].kind.moveTarget(isGameDay: isGameDay),
+            guard let target = result.slots[i].kind.moveTarget(isGameDay: isGameDay, freeLogos: freeLogos),
                   let r = unionRect(of: target, in: base) else { continue }
             let o = clamped(offset(for: target), rect: r, target: target)
             result.slots[i].rect.x += o.dx
@@ -220,7 +220,17 @@ final class EditorProject {
             if kind != .separator {
                 if !ts.outline { style.strokeHex = nil } else if style.strokeHex != nil { style.strokeHex = ts.strokeHex }
                 // The title scales through its frame (below), so the frame always shows its real size
-                if kind != .title { style.fontScale *= kind.isScore ? ts.scoreScale : ts.textScale }
+                if kind != .title {
+                    var factor: Double = 1.0
+                    switch kind {
+                        case .homeScore, .awayScore: factor = ts.scoreScale
+                        case .dateTime, .time      : factor = ts.dateScale ?? 1.0
+                        case .versus               : factor = ts.vsScale ?? 1.0
+                        case .address              : factor = ts.addressScale ?? 1.0
+                        default                    : factor = ts.textScale
+                    }
+                    style.fontScale *= factor
+                }
             }
             if kind == .title {
                 // Independent of logos and scores: the frame grows from the edge next to the scores
@@ -310,7 +320,8 @@ final class EditorProject {
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
                                     showDateTime: showDateTime,
                                     showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    logosAbove: logosAboveActive)
+                                    logosAbove: logosAboveActive,
+                                    showVersus: !freeLogos || freeVersus)
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
         } else {
@@ -443,6 +454,48 @@ final class EditorProject {
         }
     }
 
+    /// Game day: each logo (and the "vs") is placed on its own instead of moving as a group.
+    var logosFree: Bool {
+        get { gameDaySetups[setupKey]?.logosFree ?? false }
+        set {
+            let wasFree: Bool = logosFree
+            gameDaySetups[setupKey, default: GameDaySetup()].logosFree = newValue
+            if newValue && !wasFree { seedFreeLogoOffsets() }
+            GameDaySetupStore.save(gameDaySetups)
+        }
+    }
+
+    /// Free logos: show the "vs" between them (off by default).
+    var freeVersus: Bool {
+        get { gameDaySetups[setupKey]?.freeVersus ?? false }
+        set {
+            gameDaySetups[setupKey, default: GameDaySetup()].freeVersus = newValue
+            GameDaySetupStore.save(gameDaySetups)
+        }
+    }
+
+    /// True for a game day post with free logos.
+    private var freeLogos: Bool { template.kind == .gameDay && logosFree }
+
+    /// Switching to free logos keeps the positions the group had: the group's offset becomes the offset of
+    /// both logos and of the "vs" (only where they have none yet).
+    private func seedFreeLogoOffsets() {
+        guard let setup = gameDaySetups[setupKey] else { return }
+        let vertical: Bool     = setup.logosVertical
+        let groupName: String  = vertical ? "logoGroupV" : "logoGroup"
+        let suffix: String     = vertical ? "|V" : "|H"
+        var added: [String: SlotOffset] = [:]
+        for (key, value) in setup.offsets {
+            let parts: [String] = key.components(separatedBy: "|")
+            guard parts.count == 2, parts[1] == groupName else { continue }
+            for name in ["homeLogo", "awayLogo", "divider"] {
+                let newKey: String = "\(parts[0])|\(name)\(suffix)"
+                if setup.offsets[newKey] == nil { added[newKey] = value }
+            }
+        }
+        for (key, value) in added { gameDaySetups[setupKey, default: GameDaySetup()].offsets[key] = value }
+    }
+
     /// Call after the address was edited, so it is stored for the home team.
     func saveAddress() {
         guard template.kind == .gameDay || !address.isEmpty else { return }
@@ -465,7 +518,12 @@ final class EditorProject {
         switch target {
             case .homeLogo, .awayLogo, .homeScore, .awayScore, .divider:
                 // Their shape depends on the arrangement, so each arrangement keeps its own positions
-                name += "|\(orientation.rawValue)\(logosAboveActive ? "A" : "")"
+                if template.kind == .gameDay {
+                    // Free game day logos start where the grouped layout (side by side or stacked) put them
+                    name += logosVertical ? "|V" : "|H"
+                } else {
+                    name += "|\(orientation.rawValue)\(logosAboveActive ? "A" : "")"
+                }
             default: break
         }
         return "\(format.rawValue)|\(name)"
@@ -482,7 +540,7 @@ final class EditorProject {
     private func unionRect(of target: MoveTarget, in slots: [Slot]) -> CGRect? {
         let isGameDay = template.kind == .gameDay
         var result: CGRect?
-        for slot in slots where slot.kind.moveTarget(isGameDay: isGameDay) == target {
+        for slot in slots where slot.kind.moveTarget(isGameDay: isGameDay, freeLogos: freeLogos) == target {
             let r = CGRect(x: slot.rect.x, y: slot.rect.y, width: slot.rect.width, height: slot.rect.height)
             result = result.map { $0.union(r) } ?? r
         }

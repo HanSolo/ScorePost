@@ -234,11 +234,19 @@ struct ControlsPanel: View {
             }
 
             if project.template.kind == .gameDay {
+                Picker("Logo placement", selection: $project.logosFree) {
+                    Text("Grouped").tag(false)
+                    Text("Free").tag(true)
+                }
+                .pickerStyle(.segmented)
                 Picker("Logos", selection: $project.logosVertical) {
                     Text("Side by side").tag(false)
                     Text("Stacked").tag(true)
                 }
                 .pickerStyle(.segmented)
+                if project.logosFree {
+                    caption("Free: drag each logo in the preview. Side by side or stacked sets where they start.")
+                }
             } else if project.customMask == nil {
                 HStack {
                     Text("Arrangement")
@@ -259,6 +267,7 @@ struct ControlsPanel: View {
                 if project.template.kind == .gameDay {
                     Toggle("Date & time", isOn: $project.showDateTime)
                     Toggle("Address", isOn: $project.showAddress)
+                    if project.logosFree { Toggle("vs", isOn: $project.freeVersus) }
                 } else {
                     Toggle(project.logosAboveActive ? "vs" : "Line", isOn: $project.showSeparator)
                 }
@@ -384,8 +393,14 @@ struct ControlsPanel: View {
                 }
             }
 
-            sizeSlider(project.template.kind == .gameDay ? "Text size" : "Title size",
-                       value: $project.textSettings.textScale, range: 0.3...2.5)
+            sizeSlider("Title size", value: $project.textSettings.textScale, range: 0.3...2.5)
+            if project.template.kind == .gameDay {
+                sizeSlider("Date & time", value: scaleBinding(\.dateScale), range: 0.3...2.5)
+                sizeSlider("\"vs\" size", value: scaleBinding(\.vsScale), range: 0.3...2.5)
+                sizeSlider("Address", value: scaleBinding(\.addressScale), range: 0.3...2.5)
+            } else if project.logosAboveActive {
+                sizeSlider("\"vs\" size", value: scaleBinding(\.vsScale), range: 0.3...2.5)
+            }
 
             HStack(spacing: 8) {
                 Text(project.template.kind == .gameDay ? "Font" : "Title font")
@@ -560,6 +575,14 @@ struct ControlsPanel: View {
                     if on, settings.scoreFillHex == nil { settings.scoreFillHex = "#000000" }
                     project.textSettings = settings
                 })
+    }
+
+    /// A size stored as an optional (nil = 100 %).
+    private func scaleBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>) -> Binding<Double> {
+        Binding<Double>(
+            get: { project.textSettings[keyPath: keyPath] ?? 1.0 },
+            set: { (newValue: Double) in project.textSettings[keyPath: keyPath] = newValue }
+        )
     }
 
     private func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

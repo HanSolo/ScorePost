@@ -287,7 +287,9 @@ enum SampleTemplates {
             }
             if options.logos != nil {
                 slots.append(slot(.homeLogo, CGRect(x: W / 2 - gap / 2 - logo, y: logoY, width: logo, height: logo), in: size))
-                slots.append(slot(.versus,   CGRect(x: W / 2 - gap / 2, y: logoY + logo * 0.30, width: gap, height: logo * 0.40), in: size, style: versus))
+                if options.showVersus {
+                    slots.append(slot(.versus, CGRect(x: W / 2 - gap / 2, y: logoY + logo * 0.30, width: gap, height: logo * 0.40), in: size, style: versus))
+                }
                 slots.append(slot(.awayLogo, CGRect(x: W / 2 + gap / 2, y: logoY, width: logo, height: logo), in: size))
             }
             if options.showDateTime {
@@ -320,7 +322,9 @@ enum SampleTemplates {
         }
         if options.logos != nil {
             slots.append(slot(.homeLogo, CGRect(x: x, y: top, width: logo, height: logo), in: size))
-            slots.append(slot(.versus,   CGRect(x: x, y: top + logo + g, width: logo, height: vsH), in: size, style: versus))
+            if options.showVersus {
+                slots.append(slot(.versus, CGRect(x: x, y: top + logo + g, width: logo, height: vsH), in: size, style: versus))
+            }
             slots.append(slot(.awayLogo, CGRect(x: x, y: top + logo + g + vsH + g, width: logo, height: logo), in: size))
         }
         if options.showDateTime {

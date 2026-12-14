@@ -142,7 +142,7 @@ struct TextStyleSettings: Codable, Equatable {
     var strokeHex  : String = "#000000"
     /// false: no outline on any text. true: texts that have an outline by default use `strokeHex`.
     var outline    : Bool   = true
-    /// Multiplies the size of title, date/time, address and "vs".
+    /// Multiplies the size of the title.
     var textScale  : Double = 1.0
     /// Multiplies the size of the scores (the digits can never get wider than their slot).
     var scoreScale : Double = 1.0
@@ -167,6 +167,10 @@ struct TextStyleSettings: Codable, Equatable {
     var awayScoreOutlined : Bool?
     /// Draw the other texts (title, date, time, address, "vs") as an outline without fill.
     var textOutlined      : Bool?
+    /// Own sizes for date/time, "vs" and address (nil = 100 %). The title uses `textScale`.
+    var dateScale         : Double?
+    var vsScale           : Double?
+    var addressScale      : Double?
 }
 
 

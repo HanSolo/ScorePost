@@ -42,14 +42,15 @@ enum SlotKind: String, Codable, CaseIterable {
     var isLogo : Bool { self == .homeLogo  || self == .awayLogo  }
     /// What the user drags in the preview when this slot is touched. The logos and the "vs" of a
     /// game day post move together as one group (logos of halftime/final are part of the score layout).
-    func moveTarget(isGameDay: Bool) -> MoveTarget? {
+    /// `freeLogos`: a game day post whose logos (and "vs") move on their own instead of as a group.
+    func moveTarget(isGameDay: Bool, freeLogos: Bool = false) -> MoveTarget? {
         switch self {
             case .title    : return .title
             case .dateTime, .time : return .dateTime
             case .address  : return .address
-            case .homeLogo : return isGameDay ? .logoGroup : .homeLogo
-            case .awayLogo : return isGameDay ? .logoGroup : .awayLogo
-            case .versus   : return isGameDay ? .logoGroup : .divider
+            case .homeLogo : return isGameDay && !freeLogos ? .logoGroup : .homeLogo
+            case .awayLogo : return isGameDay && !freeLogos ? .logoGroup : .awayLogo
+            case .versus   : return isGameDay && !freeLogos ? .logoGroup : .divider
             case .separator: return .divider
             case .homeScore: return .homeScore
             case .awayScore: return .awayScore
@@ -107,6 +108,8 @@ nonisolated struct LayoutOptions {
     /// Halftime/final in a horizontal arrangement: each team's logo above its score (two columns),
     /// the separator becomes a "vs" between the columns. Needs logos.
     var logosAbove   : Bool   = false
+    /// Game day: show the "vs" between the logos (off for logos that are placed freely, unless the user wants it).
+    var showVersus   : Bool   = true
 }
 
 

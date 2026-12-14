@@ -39,6 +39,10 @@ enum TextLayoutStore {
 struct GameDaySetup: Codable, Equatable {
     /// Logos side by side (false) or stacked with the "vs" in between (true).
     var logosVertical : Bool                  = false
+    /// Logos placed freely (each one on its own) instead of as a group. nil = grouped.
+    var logosFree     : Bool?
+    /// Free logos: show the "vs". nil = hidden.
+    var freeVersus    : Bool?
     var address       : String                = ""
     /// Key "<format>|<target>".
     var offsets       : [String: SlotOffset]  = [:]
