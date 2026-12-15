@@ -46,6 +46,7 @@ struct ControlsPanel: View {
     let pickTeam               : (TeamSide) -> Void
     let pickMask               : () -> Void
     let pickSponsor            : () -> Void
+    let pickSponsor2           : () -> Void
 
     @State private var tool: EditorTool = .photo
     @State private var textPage: TextPage = .texts
@@ -306,6 +307,26 @@ struct ControlsPanel: View {
             }
             if project.activeSponsor != nil {
                 sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5)
+            }
+
+            // Halftime/final: an optional second sponsor logo
+            if project.template.kind != .gameDay {
+                HStack {
+                    Text("2nd sponsor")
+                    Spacer()
+                    Button { pickSponsor2() } label: {
+                        HStack(spacing: 6) {
+                            if let sponsor = project.activeSponsor2, let image = LogoStore.shared.image(named: sponsor.fileName) {
+                                Image(uiImage: image).resizable().scaledToFit().frame(width: 36, height: 22)
+                            }
+                            Text(project.activeSponsor2?.name ?? "None").lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                        }
+                    }
+                }
+                if project.activeSponsor2 != nil {
+                    sizeSlider("2nd size", value: $project.sponsor2Scale, range: 0.08...0.5)
+                }
             }
 
             // Snap to a grid while moving things

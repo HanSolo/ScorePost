@@ -20,12 +20,14 @@ enum EditorSheet: Identifiable {
     case team(TeamSide)
     case mask
     case sponsor
+    case sponsor2
 
     var id: String {
         switch self {
             case .team(let side) : return "team-\(side.rawValue)"
             case .mask           : return "mask"
             case .sponsor        : return "sponsor"
+            case .sponsor2       : return "sponsor2"
         }
     }
 }
@@ -89,7 +91,8 @@ struct EditorView: View {
                               exportAsJPEG: $exportAsJPEG,
                               pickTeam: { sheet = .team($0) },
                               pickMask: { sheet = .mask },
-                              pickSponsor: { sheet = .sponsor })
+                              pickSponsor: { sheet = .sponsor },
+                              pickSponsor2: { sheet = .sponsor2 })
                 .id(project.leagueID)
             }
             .navigationTitle("ScorePost")
@@ -117,6 +120,8 @@ struct EditorView: View {
                         }
                     case .sponsor:
                         SponsorPickerSheet(current: project.sponsorID) { project.sponsorID = $0 }
+                    case .sponsor2:
+                        SponsorPickerSheet(current: project.sponsor2ID) { project.sponsor2ID = $0 }
                 }
             }
             // Overlays can be renamed, resized or deleted in the Library: pick up the changes.

@@ -36,7 +36,7 @@ nonisolated struct NormalizedRect: Codable, Hashable {
 
 
 enum SlotKind: String, Codable, CaseIterable {
-    case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor
+    case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor, sponsor2
 
     var isScore: Bool { self == .homeScore || self == .awayScore }
     var isLogo : Bool { self == .homeLogo  || self == .awayLogo  }
@@ -55,6 +55,7 @@ enum SlotKind: String, Codable, CaseIterable {
             case .homeScore: return .homeScore
             case .awayScore: return .awayScore
             case .sponsor  : return .sponsor
+            case .sponsor2 : return .sponsor2
         }
     }
 }
@@ -116,6 +117,8 @@ nonisolated struct LayoutOptions {
 /// Something the user can move in the preview.
 enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     case title, dateTime, address, logoGroup, sponsor
+    /// Halftime/final: an optional second sponsor logo.
+    case sponsor2
     /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
     case homeLogo, awayLogo, homeScore, awayScore, divider
     var id: String { rawValue }

@@ -129,6 +129,9 @@ struct KindLook: Codable, Equatable {
     var sponsorID   : UUID?
     /// Width of the sponsor logo as a fraction of the canvas width. nil = 0.22.
     var sponsorScale: Double?
+    /// Halftime/final: second sponsor logo. nil = none.
+    var sponsor2ID   : UUID?
+    var sponsor2Scale: Double?
     /// Halftime/final, horizontal arrangements: logos above the scores. nil = beside them.
     var logosAbove  : Bool?
     /// Darkness of the built-in overlay's gradient, 0...1. nil = default of the post type.

@@ -78,6 +78,9 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - Optional extra layer for sponsored games. Sponsor logos (PNG with transparency) are imported in the Library (trimmed,
   aspect ratio kept) and shared by all leagues. Per post type and league you choose the sponsor, its size (8 to 50 % of
   the width) and, by dragging, its position. It is drawn on top of everything.
+- **Second sponsor (halftime/final only):** "2nd sponsor" with its own size, saved per post type and league
+  (`KindLook.sponsor2ID`, `sponsor2Scale`). It starts in the free corner next to the first one (above/below it in the
+  vertical arrangements) and can be dragged like the first (`MoveTarget.sponsor2`).
 
 **About**
 - Info button in the Library toolbar: app icon, version and build, privacy note, Apache 2.0 notice, link to the font licenses (`AboutView`).

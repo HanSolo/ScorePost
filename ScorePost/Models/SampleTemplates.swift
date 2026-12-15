@@ -48,7 +48,7 @@ enum SampleTemplates {
     /// The sponsor logo: a corner that the score layout leaves free (the user can drag it anywhere).
     /// `scale` is the width as a fraction of the canvas width; a very tall logo is limited in height.
     static func sponsorSlot(_ f: CanvasFormat, orientation: LayoutOrientation, isGameDay: Bool,
-                            aspect: Double, scale: Double) -> Slot {
+                            aspect: Double, scale: Double, second: Bool = false) -> Slot {
         let size   = f.size
         let margin = size.width * 0.04
         let ratio  = CGFloat(max(aspect, 0.05))
@@ -69,9 +69,15 @@ enum SampleTemplates {
                 case .verticalRight   : atTop = true;  atRight = false
             }
         }
-        let x = atRight ? size.width  - margin - w : margin
-        let y = atTop   ? margin : size.height - margin - h
-        return slot(.sponsor, CGRect(x: x, y: y, width: w, height: h), in: size)
+        // The second sponsor takes the free corner on the other side (beside the first one, or above/below it)
+        var right: Bool = atRight
+        var top  : Bool = atTop
+        if second {
+            if isGameDay || orientation.isHorizontal { right = !atRight } else { top = !atTop }
+        }
+        let x = right ? size.width  - margin - w : margin
+        let y = top   ? margin : size.height - margin - h
+        return slot(second ? .sponsor2 : .sponsor, CGRect(x: x, y: y, width: w, height: h), in: size)
     }
 
     /// Default content box of the built-in layouts.

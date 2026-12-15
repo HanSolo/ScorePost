@@ -130,13 +130,14 @@ private struct SlotView: View {
                 }
             case .versus    : text("vs", r)
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
-            case .sponsor   : sponsorImage
+            case .sponsor   : sponsorImage(project.activeSponsor)
+            case .sponsor2  : sponsorImage(project.activeSponsor2)
         }
     }
 
     @ViewBuilder
-    private var sponsorImage: some View {
-        if let sponsor = project.activeSponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
+    private func sponsorImage(_ sponsor: SponsorRef?) -> some View {
+        if let sponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()

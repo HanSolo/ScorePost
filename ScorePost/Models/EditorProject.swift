@@ -213,7 +213,7 @@ final class EditorProject {
 
         // Text color and size of this kind of post
         let ts = textSettings
-        for i in result.slots.indices where !result.slots[i].kind.isLogo && result.slots[i].kind != .sponsor {
+        for i in result.slots.indices where !result.slots[i].kind.isLogo && result.slots[i].kind != .sponsor && result.slots[i].kind != .sponsor2 {
             let kind = result.slots[i].kind
             var style = result.slots[i].style
             style.fillHex = ts.fillHex
@@ -334,6 +334,10 @@ final class EditorProject {
                                                             isGameDay: template.kind == .gameDay,
                                                             aspect: sponsor.aspect, scale: sponsorScale))
         }
+        if template.kind != .gameDay, let sponsor = activeSponsor2 {
+            result.slots.append(SampleTemplates.sponsorSlot(format, orientation: orientation, isGameDay: false,
+                                                            aspect: sponsor.aspect, scale: sponsor2Scale, second: true))
+        }
         return result
     }
 
@@ -366,6 +370,25 @@ final class EditorProject {
 
     /// The chosen sponsor, if it still exists in the library.
     var activeSponsor: SponsorRef? { sponsorID.flatMap { sponsors[$0] } }
+
+    /// Second sponsor of halftime/final posts. nil = none.
+    var sponsor2ID: UUID? {
+        get { looks[template.kind.rawValue]?.sponsor2ID }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].sponsor2ID = newValue
+            LookStore.save(looks)
+        }
+    }
+
+    var sponsor2Scale: Double {
+        get { looks[template.kind.rawValue]?.sponsor2Scale ?? 0.22 }
+        set {
+            looks[template.kind.rawValue, default: KindLook()].sponsor2Scale = min(max(newValue, 0.08), 0.5)
+            LookStore.save(looks)
+        }
+    }
+
+    var activeSponsor2: SponsorRef? { sponsor2ID.flatMap { sponsors[$0] } }
 
     /// Team logos can be switched off (e.g. when the overlay already contains them).
     var showLogos: Bool {
@@ -564,7 +587,7 @@ final class EditorProject {
         var o = offset
         if !o.dx.isFinite { o.dx = 0 }
         if !o.dy.isFinite { o.dy = 0 }
-        if target == .logoGroup || target == .sponsor || target == .homeLogo || target == .awayLogo {
+        if target == .logoGroup || target == .sponsor || target == .sponsor2 || target == .homeLogo || target == .awayLogo {
             o.dx = min(max(o.dx, -r.minX), 1 - r.maxX)
             o.dy = min(max(o.dy, -r.minY), 1 - r.maxY)
         } else {
@@ -647,7 +670,7 @@ final class EditorProject {
 
     /// Logos and the logo group are blocks whose edges are meaningful; texts and scores only line up by their centers.
     private func isBlock(_ target: MoveTarget) -> Bool {
-        target == .homeLogo || target == .awayLogo || target == .logoGroup || target == .sponsor
+        target == .homeLogo || target == .awayLogo || target == .logoGroup || target == .sponsor || target == .sponsor2
     }
 
     /// The nearest alignment of `moved` with one of the other items on an axis (within 1.5 % of the canvas):
