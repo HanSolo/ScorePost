@@ -344,7 +344,7 @@ struct ControlsPanel: View {
             }
 
             HStack {
-                caption("Drag texts, logos, scores and the sponsor logo in the preview to move them.")
+                caption("Tap an item to select it, then drag anywhere or use the arrows. Double tap puts it back.")
                 Spacer()
                 Button("Reset positions", systemImage: "arrow.counterclockwise") {
                     project.resetOffsets()

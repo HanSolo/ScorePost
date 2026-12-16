@@ -83,6 +83,10 @@ struct EditorView: View {
                     .id(project.leagueID)          // a league switch rebuilds the preview from scratch
                     .padding(.horizontal, 8)
 
+                if project.textEditing {
+                    SelectionBar(project: project)
+                }
+
                 Divider()
 
                 ControlsPanel(project: project,

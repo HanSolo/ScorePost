@@ -122,6 +122,23 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
     case homeLogo, awayLogo, homeScore, awayScore, divider
     var id: String { rawValue }
+
+    /// Name shown on the selection chip.
+    var label: String {
+        switch self {
+            case .title     : return "Title"
+            case .dateTime  : return "Date & time"
+            case .address   : return "Address"
+            case .logoGroup : return "Logos"
+            case .sponsor   : return "Sponsor"
+            case .sponsor2  : return "2nd sponsor"
+            case .homeLogo  : return "Home logo"
+            case .awayLogo  : return "Away logo"
+            case .homeScore : return "Home score"
+            case .awayScore : return "Away score"
+            case .divider   : return "Line / vs"
+        }
+    }
 }
 
 

@@ -28,10 +28,11 @@ struct PreviewArea: View {
                 if project.textEditing {
                     ForEach(project.movableItems) { item in
                         let r = item.rect.rect(in: size)
-                        // The frame being dragged is solid, so it is clear what moves
-                        let active = textDrag?.target == item.target
+                        // The selected item has a solid frame, the others are dashed and fainter
+                        let active: Bool = project.selectedTarget == item.target
+                        let anySelected: Bool = project.selectedItem != nil
                         RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color.orange.opacity(textDrag == nil || active ? 1 : 0.35),
+                            .strokeBorder(Color.orange.opacity(active ? 1 : (anySelected ? 0.4 : 0.9)),
                                           style: active ? StrokeStyle(lineWidth: 2.5)
                                                         : StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
                             .frame(width: r.width * scale, height: r.height * scale)
@@ -88,6 +89,26 @@ struct PreviewArea: View {
                     }
                 }
 
+                // Name of the selected item with a button to deselect it
+                if project.textEditing, let item = project.selectedItem {
+                    let r: CGRect = item.rect.rect(in: size)
+                    let above: Bool = r.minY * scale >= 26
+                    Button { project.selectedTarget = nil } label: {
+                        HStack(spacing: 4) {
+                            Text(item.target.label)
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.orange, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: max(0, r.minX * scale),
+                            y: above ? r.minY * scale - 26 : min(r.maxY * scale + 2, size.height * scale - 26))
+                }
+
                 if showSafeZone, let crop = project.format.gridCropWidth {
                     let bar = (size.width - crop) / 2 * scale
                     HStack(spacing: 0) {
@@ -104,10 +125,19 @@ struct PreviewArea: View {
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if project.textEditing {
-                    project.resetOffsets()
+                    if let target = project.selectedItem?.target {
+                        project.resetOffset(for: target)
+                    } else {
+                        project.resetOffsets()
+                    }
                 } else {
                     project.transform = PhotoTransform()
                     project.commitTransform()
+                }
+            }
+            .onTapGesture(count: 1) { (location: CGPoint) in
+                if project.textEditing {
+                    tapSelect(at: CGPoint(x: location.x / scale, y: location.y / scale), previewScale: scale)
                 }
             }
             .gesture(photoGesture(previewScale: scale))
@@ -160,20 +190,35 @@ struct PreviewArea: View {
             }
     }
 
-    /// Moves the text nearest to where the finger touched down.
+    /// A tap selects an item: the smallest frame under the finger, or the nearest one within about 20 points.
+    /// Tapping the same spot again selects the next item that lies there. A tap on nothing deselects.
+    private func tapSelect(at point: CGPoint, previewScale s: CGFloat) {
+        let canvas: CGSize = project.format.size
+        let items: [EditorProject.MoveItem] = project.movableItems
+        var candidates: [EditorProject.MoveItem] = items.filter { $0.rect.rect(in: canvas).contains(point) }
+        candidates.sort { area($0.rect.rect(in: canvas)) < area($1.rect.rect(in: canvas)) }
+        if candidates.isEmpty {
+            let reach: CGFloat = 20 / s
+            candidates = items.filter { distance(point, to: $0.rect.rect(in: canvas)) <= reach }
+            candidates.sort { distance(point, to: $0.rect.rect(in: canvas)) < distance(point, to: $1.rect.rect(in: canvas)) }
+        }
+        guard !candidates.isEmpty else { project.selectedTarget = nil; return }
+        if let current = project.selectedTarget,
+           let index = candidates.firstIndex(where: { $0.target == current }) {
+            project.selectedTarget = candidates[(index + 1) % candidates.count].target
+        } else {
+            project.selectedTarget = candidates[0].target
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// Moves the selected item, wherever on the preview the finger touched down. Without a selection nothing moves.
     private func dragText(_ drag: DragGesture.Value?, previewScale s: CGFloat) {
         guard let drag else { return }
         let canvas = project.format.size
 
         if textDrag == nil {
-            let p = CGPoint(x: drag.startLocation.x / s, y: drag.startLocation.y / s)
-            let items   = project.movableItems
-            // Touching inside frames: the smallest one wins (a text over a big logo group, an address next
-            // to the date). Touching outside all frames: the nearest one.
-            let inside  = items.filter { $0.rect.rect(in: canvas).contains(p) }
-            let smallest = inside.min { area($0.rect.rect(in: canvas)) < area($1.rect.rect(in: canvas)) }
-            let nearest  = smallest ?? items.min { distance(p, to: $0.rect.rect(in: canvas)) < distance(p, to: $1.rect.rect(in: canvas)) }
-            guard let target = nearest?.target else { return }
+            guard let target = project.selectedItem?.target else { return }
             textDrag = (target, project.offset(for: target))
             project.beginMove(target)
         }

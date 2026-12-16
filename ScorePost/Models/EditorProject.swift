@@ -50,7 +50,10 @@ final class EditorProject {
     private var gameDaySetups: [String: GameDaySetup] = GameDaySetupStore.load()
 
     /// true: dragging in the preview moves the texts; false: it pans the photo.
-    var movingTexts = false
+    var movingTexts = false { didSet { if !movingTexts { selectedTarget = nil } } }
+
+    /// Layout tool: the item that is selected and moves when the user drags (anywhere) or uses the arrows.
+    var selectedTarget: MoveTarget?
 
     /// Guide lines shown while a dragged item sits exactly in the middle of the canvas.
     struct SnapGuide: Equatable {
@@ -579,6 +582,42 @@ final class EditorProject {
         }
     }
 
+    /// The selected item, if it exists in the current layout.
+    var selectedItem: MoveItem? { movableItems.first { $0.target == selectedTarget } }
+
+    /// Moves the selected item by whole steps (a grid cell, or half a percent without grid). No snapping,
+    /// so a step can never get stuck on a guide.
+    func nudge(dx: Int, dy: Int) {
+        guard let target = selectedItem?.target,
+              let slots = baseVariant?.slots, let r = unionRect(of: target, in: slots) else { return }
+        let step: Double  = gridOn ? gridStep : 0.005
+        let stepY: Double = step * Double(format.size.width / format.size.height)
+        var o: SlotOffset = offset(for: target)
+        o.dx += Double(dx) * step
+        o.dy += Double(dy) * stepY
+        o = clamped(o, rect: r, target: target)
+        store(o, for: target)
+        commitOffsets()
+    }
+
+    private func store(_ o: SlotOffset, for target: MoveTarget) {
+        if template.kind == .gameDay {
+            gameDaySetups[setupKey, default: GameDaySetup()].offsets[offsetKey(target)] = o
+        } else {
+            textOffsets["\(template.kind.rawValue)|\(offsetKey(target))"] = o
+        }
+    }
+
+    /// Puts one item back to its default position.
+    func resetOffset(for target: MoveTarget) {
+        if template.kind == .gameDay {
+            gameDaySetups[setupKey]?.offsets[offsetKey(target)] = nil
+        } else {
+            textOffsets["\(template.kind.rawValue)|\(offsetKey(target))"] = nil
+        }
+        commitOffsets()
+    }
+
     /// Dragging moves items only if the user switched to that mode and there is something to move.
     var textEditing: Bool { movingTexts && !movableItems.isEmpty }
 
@@ -646,11 +685,7 @@ final class EditorProject {
         }
         if guide != snapGuide { snapGuide = guide }
 
-        if template.kind == .gameDay {
-            gameDaySetups[setupKey, default: GameDaySetup()].offsets[offsetKey(target)] = o
-        } else {
-            textOffsets["\(template.kind.rawValue)|\(offsetKey(target))"] = o
-        }
+        store(o, for: target)
     }
 
     private enum Axis { case x, y }
