@@ -5,7 +5,7 @@
 //  Export and import of packages (see TransferPackage). Teams, overlays and sponsors keep their ids, so the
 //  layouts, which refer to them by id, still fit after an import. The files get new names on the new device.
 //
-//  Not part of a package: photos, scores, the selected teams and app settings such as the grid.
+//  Not part of a package: photos, scores and app settings such as the grid.
 //
 
 import Foundation
@@ -56,6 +56,8 @@ enum TransferService {
 
     private static let settingKeys: [String] = ["ScorePost.looks", "ScorePost.textOffsets", "ScorePost.gameDaySetups"]
     private static let dateKey: String       = "ScorePost.gameDayDate"
+    private static let homeKey: String       = "ScorePost.homeTeamID"
+    private static let awayKey: String       = "ScorePost.awayTeamID"
 
     // MARK: Export
 
@@ -89,6 +91,8 @@ enum TransferService {
                 }
             }
             entry.gameDayDate = UserDefaults.standard.object(forKey: LeagueScope.key(dateKey, league: league.id)) as? Double
+            entry.homeTeam    = UserDefaults.standard.string(forKey: LeagueScope.key(homeKey, league: league.id)).flatMap { UUID(uuidString: $0) }
+            entry.awayTeam    = UserDefaults.standard.string(forKey: LeagueScope.key(awayKey, league: league.id)).flatMap { UUID(uuidString: $0) }
             manifest.leagues.append(entry)
         }
 
@@ -128,6 +132,38 @@ enum TransferService {
 
     // MARK: Import
 
+    private static func normalized(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// A league that exists on this device under another id becomes the imported one: its id changes, and
+    /// everything that hangs on the old id follows (teams, the halftime/final photos, the scores).
+    private static func adoptLeagueID(_ league: League, newID: UUID, teams: [Team]) {
+        let oldID: UUID = league.id
+        guard oldID != newID else { return }
+        for team in teams where team.leagueID == oldID { team.leagueID = newID }
+
+        let defaults: UserDefaults = UserDefaults.standard
+        if let scores = defaults.object(forKey: LeagueScope.key("ScorePost.scores", league: oldID)) {
+            defaults.set(scores, forKey: LeagueScope.key("ScorePost.scores", league: newID))
+        }
+        for base in LeagueScope.leagueKeys + [dateKey] {
+            defaults.removeObject(forKey: LeagueScope.key(base, league: oldID))
+        }
+
+        let fileManager: FileManager = FileManager.default
+        let root: URL   = AppDirectories.subdirectory("SessionPhotos")
+        let from: URL   = root.appendingPathComponent(oldID.uuidString, isDirectory: true)
+        let to: URL     = root.appendingPathComponent(newID.uuidString, isDirectory: true)
+        if fileManager.fileExists(atPath: from.path) {
+            try? fileManager.removeItem(at: to)
+            try? fileManager.moveItem(at: from, to: to)
+        }
+
+        league.id = newID
+        if LeagueScope.current == oldID { LeagueScope.setCurrent(newID) }
+    }
+
     /// Adds the content of a package. `overwrite`: items that exist already (same id) are replaced by the
     /// imported ones, otherwise they are left as they are. Returns a short report for the user.
     static func apply(_ preview: TransferPreview, overwrite: Bool, context: ModelContext) -> String {
@@ -156,11 +192,37 @@ enum TransferService {
         for team in existingTeams { teamsByID[team.id] = team }
         var nextOrder: Int = (existingLeagues.map { $0.sortOrder }.max() ?? -1) + 1
 
+        // Two devices that were set up separately have different ids for "the same" league, team, overlay
+        // or sponsor. Such items are matched by their name instead, and the imported id is adopted.
+        let importedLeagueIDs: Set<UUID> = Set(manifest.leagues.map { $0.id })
+        var claimedLeagues: Set<UUID> = []
+
         for entry in manifest.leagues {
+            var found: League? = leaguesByID[entry.id]
+            var adopting: Bool = false
+            if found == nil {
+                var match: League?
+                let wanted: String = normalized(entry.name)
+                for candidate in existingLeagues {
+                    guard !importedLeagueIDs.contains(candidate.id), !claimedLeagues.contains(candidate.id) else { continue }
+                    if normalized(candidate.name) == wanted { match = candidate; break }
+                }
+                if let match {
+                    if !overwrite { claimedLeagues.insert(match.id); skipped += 1; continue }
+                    found     = match
+                    adopting  = true
+                }
+            }
+
             let league: League
             var takeSettings: Bool = overwrite
-            if let found = leaguesByID[entry.id] {
+            if let found {
                 league = found
+                if adopting {
+                    claimedLeagues.insert(found.id)
+                    adoptLeagueID(found, newID: entry.id, teams: existingTeams)
+                    leaguesByID[entry.id] = found
+                }
                 if overwrite {
                     league.name = entry.name
                     if let file = storeLogo(entry.icon) {
@@ -181,8 +243,38 @@ enum TransferService {
                 added += 1
             }
 
+            let importedTeamIDs: Set<UUID> = Set(entry.teams.map { $0.id })
+            var claimedTeams: Set<UUID> = []
             for item in entry.teams {
-                if let team = teamsByID[item.id] {
+                var known: Team? = teamsByID[item.id]
+                if known == nil {
+                    // Same team, other id: same name and city in this league
+                    var match: Team?
+                    let wantedName: String = normalized(item.name)
+                    let wantedCity: String = normalized(item.city)
+                    for candidate in teamsByID.values {
+                        guard candidate.leagueID == league.id else { continue }
+                        guard !importedTeamIDs.contains(candidate.id), !claimedTeams.contains(candidate.id) else { continue }
+                        if normalized(candidate.name) == wantedName && normalized(candidate.city) == wantedCity {
+                            match = candidate
+                            break
+                        }
+                    }
+                    if let match {
+                        claimedTeams.insert(match.id)
+                        if overwrite {
+                            teamsByID[match.id] = nil
+                            GameDayPhotoStore.shared.rename(from: match.id, to: item.id)
+                            match.id = item.id
+                            teamsByID[item.id] = match
+                            known = match
+                        } else {
+                            skipped += 1
+                            continue
+                        }
+                    }
+                }
+                if let team = known {
                     if overwrite {
                         team.name     = item.name
                         team.city     = item.city
@@ -210,6 +302,13 @@ enum TransferService {
                 for (base, data) in entry.settings where settingKeys.contains(base) {
                     UserDefaults.standard.set(data, forKey: LeagueScope.key(base, league: league.id))
                 }
+                // The same teams are selected again, so the positions stored for the home team apply right away
+                if let home = entry.homeTeam, teamsByID[home] != nil {
+                    UserDefaults.standard.set(home.uuidString, forKey: LeagueScope.key(homeKey, league: league.id))
+                }
+                if let away = entry.awayTeam, teamsByID[away] != nil {
+                    UserDefaults.standard.set(away.uuidString, forKey: LeagueScope.key(awayKey, league: league.id))
+                }
                 if let date = entry.gameDayDate {
                     UserDefaults.standard.set(date, forKey: LeagueScope.key(dateKey, league: league.id))
                 }
@@ -220,11 +319,22 @@ enum TransferService {
             let existing: [MaskItem] = (try? context.fetch(FetchDescriptor<MaskItem>())) ?? []
             var byID: [UUID: MaskItem] = [:]
             for mask in existing { byID[mask.id] = mask }
+            let importedMaskIDs: Set<UUID> = Set(manifest.overlays.map { $0.id })
+            var claimedMasks: Set<UUID> = []
             for item in manifest.overlays {
                 guard let data = blob(item.file), item.box.count == 4, UIImage(data: data) != nil else { failed += 1; continue }
                 let box: NormalizedRect = NormalizedRect(x: item.box[0], y: item.box[1], width: item.box[2], height: item.box[3])
-                if let mask = byID[item.id] {
+                var known: MaskItem? = byID[item.id]
+                if known == nil {
+                    let wanted: String = normalized(item.name)
+                    for candidate in existing where !importedMaskIDs.contains(candidate.id) && !claimedMasks.contains(candidate.id) {
+                        if normalized(candidate.name) == wanted { known = candidate; break }
+                    }
+                    if let known { claimedMasks.insert(known.id) }
+                }
+                if let mask = known {
                     guard overwrite else { skipped += 1; continue }
+                    mask.id = item.id
                     if let file = try? MaskStore.shared.save(pngData: data) {
                         MaskStore.shared.delete(mask.fileName)
                         mask.fileName = file
@@ -252,9 +362,20 @@ enum TransferService {
             let existing: [Sponsor] = (try? context.fetch(FetchDescriptor<Sponsor>())) ?? []
             var byID: [UUID: Sponsor] = [:]
             for sponsor in existing { byID[sponsor.id] = sponsor }
+            let importedSponsorIDs: Set<UUID> = Set(manifest.sponsors.map { $0.id })
+            var claimedSponsors: Set<UUID> = []
             for item in manifest.sponsors {
-                if let sponsor = byID[item.id] {
+                var known: Sponsor? = byID[item.id]
+                if known == nil {
+                    let wanted: String = normalized(item.name)
+                    for candidate in existing where !importedSponsorIDs.contains(candidate.id) && !claimedSponsors.contains(candidate.id) {
+                        if normalized(candidate.name) == wanted { known = candidate; break }
+                    }
+                    if let known { claimedSponsors.insert(known.id) }
+                }
+                if let sponsor = known {
                     guard overwrite else { skipped += 1; continue }
+                    sponsor.id = item.id
                     if let file = storeLogo(item.file) {
                         LogoStore.shared.delete(sponsor.fileName)
                         sponsor.fileName = file

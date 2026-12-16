@@ -51,6 +51,18 @@ final class GameDayPhotoStore: @unchecked Sendable {
         }
     }
 
+    /// A team got a new id (package import): its photo files follow.
+    func rename(from oldID: UUID, to newID: UUID) {
+        queue.async {
+            let fileManager: FileManager = FileManager.default
+            for (from, to) in [(self.imageURL(oldID), self.imageURL(newID)), (self.transformURL(oldID), self.transformURL(newID))] {
+                guard fileManager.fileExists(atPath: from.path) else { continue }
+                try? fileManager.removeItem(at: to)
+                try? fileManager.moveItem(at: from, to: to)
+            }
+        }
+    }
+
     private func writeTransform(_ transform: PhotoTransform, for teamID: UUID) {
         if let data = try? JSONEncoder().encode(transform) {
             try? data.write(to: transformURL(teamID), options: .atomic)

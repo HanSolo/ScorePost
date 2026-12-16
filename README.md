@@ -96,8 +96,13 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   file that you share (AirDrop, iCloud Drive, Mail). Import: pick the file (or open it with ScorePost) and see what it
   holds; "Keep mine" only adds new items, "Overwrite" replaces items with the same id (teams, overlays, sponsors, fonts and the
   stored layouts of leagues).
+- The selected home and away team of each league travel with the package, so the Game Day positions that are stored per
+  home team show up right away.
 - Teams, overlays, sponsors and leagues keep their ids, so the stored layouts still point at the right items. Files get new
-  names on the receiving device. Photos, scores, the selected teams and the grid setting are not included.
+  names on the receiving device. Photos, scores and the grid setting are not included.
+- Two devices that were set up separately have different ids for "the same" league, team, overlay or sponsor. On import such
+  items are matched by name (teams by name and city within the league). With "Overwrite" the device adopts the imported id
+  (the halftime/final photos and Game Day photos follow); with "Keep mine" the item is left alone and nothing is duplicated.
 - Format: `SPK1`, 8 byte manifest length, JSON manifest, then the files back to back (`TransferPackage.swift`); the
   logic is in `TransferService.swift`. To open a package straight from Files or AirDrop, the target needs the exported type
   `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).

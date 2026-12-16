@@ -31,6 +31,9 @@ struct TransferLeague: Codable {
     /// The stored layouts of this league as they are in UserDefaults (looks, positions, Game Day setups).
     var settings    : [String: Data]
     var gameDayDate : Double?
+    /// The home and away team that were selected in this league (packages from before this field have none).
+    var homeTeam    : UUID?
+    var awayTeam    : UUID?
 }
 
 
