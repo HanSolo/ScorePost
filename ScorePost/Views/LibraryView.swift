@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 
 struct LibraryView: View {
-    private enum ImportKind { case logos, font, overlays, sponsors }
+    private enum ImportKind { case logos, font, overlays, sponsors, package }
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Team.name) private var allTeams: [Team]
@@ -34,6 +34,7 @@ struct LibraryView: View {
     @State private var photosKind     : ImportKind = .logos
     @State private var showImporter   = false
     @State private var importKind     : ImportKind = .logos
+    @State private var showExport     = false
     @State private var busy           = false
     @State private var message        : String?
 
@@ -47,6 +48,7 @@ struct LibraryView: View {
             case .logos    : return [.image]
             case .sponsors : return [.image]
             case .overlays : return [.png]
+            case .package  : return [.data]
             case .font     : return [UTType.font] + ["ttf", "otf"].compactMap { UTType(filenameExtension: $0) }
         }
     }
@@ -133,6 +135,15 @@ struct LibraryView: View {
                         Button("Import font…", systemImage: "textformat") { startImport(.font) }
                     }
                 } header: { header("My fonts", open: $fontsOpen) }
+
+                Section {
+                    Button("Export…", systemImage: "square.and.arrow.up") { showExport = true }
+                    Button("Import…", systemImage: "square.and.arrow.down") { startImport(.package) }
+                } header: {
+                    Text("Move to another device")
+                } footer: {
+                    Text("A package holds leagues with teams and layouts, overlays, sponsor logos and your fonts. Send it by AirDrop or iCloud Drive and open it on the other device.")
+                }
             }
             .overlay {
                 if busy {
@@ -158,6 +169,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showExport) { ExportSheet() }
             .photosPicker(isPresented: $showLogoPhotos, selection: $logoItems, matching: .images)
             .onChange(of: logoItems) { _, items in
                 guard !items.isEmpty else { return }
@@ -177,6 +189,7 @@ struct LibraryView: View {
                 case .logos    : Task { await importLogoFiles(urls) }
                 case .sponsors : Task { await importSponsorFiles(urls) }
                 case .overlays : Task { await importMaskFiles(urls) }
+                case .package  : if let url = urls.first { TransferInbox.shared.open(url) }
                 case .font:
                     for url in urls {
                         do { try fontManager.importFont(from: url) } catch { message = error.localizedDescription }

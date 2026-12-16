@@ -143,6 +143,17 @@ struct EditorView: View {
             }
             .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
             .onChange(of: sponsors.map { "\($0.id)\($0.fileName)" }) { _, _ in project.refreshSponsors(sponsors) }
+            // After an import the stored layouts may have changed: load them again
+            .onReceive(NotificationCenter.default.publisher(for: TransferService.importedNotification)) { _ in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if let id = LeagueScope.current {
+                        project.switchLeague(to: id, teams: allTeams.filter { $0.leagueID == id }, force: true)
+                        project.refreshSponsors(sponsors)
+                        project.refreshMasks(masks)
+                    }
+                }
+            }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task { await loadPhoto(item) }

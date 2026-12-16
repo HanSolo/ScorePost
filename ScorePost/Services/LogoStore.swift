@@ -21,6 +21,12 @@ final class LogoStore: @unchecked Sendable {
         return image
     }
 
+    /// The raw file (for the export of a package).
+    func data(named fileName: String) -> Data? {
+        guard !fileName.isEmpty else { return nil }
+        return try? Data(contentsOf: directory.appendingPathComponent(fileName))
+    }
+
     /// Stores normalized PNG data and returns the new file name.
     func save(pngData: Data) throws -> String {
         let name = UUID().uuidString + ".png"

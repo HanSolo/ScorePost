@@ -1,0 +1,294 @@
+//
+//  TransferService.swift
+//  ScorePost
+//
+//  Export and import of packages (see TransferPackage). Teams, overlays and sponsors keep their ids, so the
+//  layouts, which refer to them by id, still fit after an import. The files get new names on the new device.
+//
+//  Not part of a package: photos, scores, the selected teams and app settings such as the grid.
+//
+
+import Foundation
+import SwiftData
+import UIKit
+
+
+struct TransferExportOptions {
+    var leagueIDs : Set<UUID>
+    var overlays  : Bool
+    var sponsors  : Bool
+    var fonts     : Bool
+}
+
+
+struct TransferPreview: Identifiable {
+    let id       : UUID = UUID()
+    let manifest : TransferManifest
+    let blobs    : [Data]
+}
+
+
+/// Where a package arrives (Files, "Open in", AirDrop): the root view shows the import sheet.
+@MainActor @Observable
+final class TransferInbox {
+    static let shared = TransferInbox()
+
+    var preview : TransferPreview?
+    var message : String?
+
+    func open(_ url: URL) {
+        let scoped: Bool = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let result: (TransferManifest, [Data]) = try TransferContainer.read(from: url)
+            preview = TransferPreview(manifest: result.0, blobs: result.1)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+
+
+@MainActor
+enum TransferService {
+    /// Posted after an import, so the editor reloads the stored layouts.
+    static let importedNotification: Notification.Name = Notification.Name("ScorePost.libraryImported")
+
+    private static let settingKeys: [String] = ["ScorePost.looks", "ScorePost.textOffsets", "ScorePost.gameDaySetups"]
+    private static let dateKey: String       = "ScorePost.gameDayDate"
+
+    // MARK: Export
+
+    /// Writes the package to a temporary file and returns its URL.
+    static func export(_ options: TransferExportOptions, context: ModelContext) throws -> URL {
+        var manifest: TransferManifest = TransferManifest()
+        var blobs: [Data] = []
+
+        func addBlob(_ data: Data?) -> Int? {
+            guard let data, !data.isEmpty else { return nil }
+            blobs.append(data)
+            return blobs.count - 1
+        }
+
+        let leagueOrder: [SortDescriptor<League>] = [SortDescriptor(\League.sortOrder), SortDescriptor(\League.createdAt)]
+        let leagues: [League] = (try? context.fetch(FetchDescriptor<League>(sortBy: leagueOrder))) ?? []
+        let teams: [Team]     = (try? context.fetch(FetchDescriptor<Team>(sortBy: [SortDescriptor(\Team.name)]))) ?? []
+
+        for league in leagues where options.leagueIDs.contains(league.id) {
+            var entry: TransferLeague = TransferLeague(id: league.id, name: league.name, sortOrder: league.sortOrder,
+                                                       icon: addBlob(LogoStore.shared.data(named: league.iconFileName)),
+                                                       teams: [], settings: [:], gameDayDate: nil)
+            let own: [Team] = teams.filter { $0.leagueID == league.id }
+            for team in own {
+                let logo: Int? = addBlob(LogoStore.shared.data(named: team.logoFileName))
+                entry.teams.append(TransferTeam(id: team.id, name: team.name, city: team.city, logo: logo))
+            }
+            for base in settingKeys {
+                if let data = UserDefaults.standard.data(forKey: LeagueScope.key(base, league: league.id)) {
+                    entry.settings[base] = data
+                }
+            }
+            entry.gameDayDate = UserDefaults.standard.object(forKey: LeagueScope.key(dateKey, league: league.id)) as? Double
+            manifest.leagues.append(entry)
+        }
+
+        if options.overlays {
+            let masks: [MaskItem] = (try? context.fetch(FetchDescriptor<MaskItem>(sortBy: [SortDescriptor(\MaskItem.name)]))) ?? []
+            for mask in masks {
+                guard let data = try? Data(contentsOf: MaskStore.shared.url(for: mask.fileName)),
+                      let index = addBlob(data) else { continue }
+                manifest.overlays.append(TransferOverlay(id: mask.id, name: mask.name, file: index,
+                                                         format: mask.formatRaw, orientation: mask.orientationRaw,
+                                                         box: [mask.boxX, mask.boxY, mask.boxW, mask.boxH]))
+            }
+        }
+
+        if options.sponsors {
+            let sponsors: [Sponsor] = (try? context.fetch(FetchDescriptor<Sponsor>(sortBy: [SortDescriptor(\Sponsor.name)]))) ?? []
+            for sponsor in sponsors {
+                guard let index = addBlob(LogoStore.shared.data(named: sponsor.fileName)) else { continue }
+                manifest.sponsors.append(TransferSponsor(id: sponsor.id, name: sponsor.name, file: index))
+            }
+        }
+
+        if options.fonts {
+            for font in FontManager.shared.fonts {
+                guard let data = FontManager.shared.fontData(for: font), let index = addBlob(data) else { continue }
+                if !manifest.fonts.contains(where: { $0.fileName == font.fileName }) {
+                    manifest.fonts.append(TransferFont(fileName: font.fileName, file: index))
+                }
+            }
+        }
+
+        let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("ScorePost.scorepost")
+        try? FileManager.default.removeItem(at: url)
+        try TransferContainer.write(manifest, blobs: blobs, to: url)
+        return url
+    }
+
+    // MARK: Import
+
+    /// Adds the content of a package. `overwrite`: items that exist already (same id) are replaced by the
+    /// imported ones, otherwise they are left as they are. Returns a short report for the user.
+    static func apply(_ preview: TransferPreview, overwrite: Bool, context: ModelContext) -> String {
+        let manifest: TransferManifest = preview.manifest
+        let blobs: [Data] = preview.blobs
+        var added: Int = 0
+        var updated: Int = 0
+        var skipped: Int = 0
+        var failed: Int = 0
+
+        func blob(_ index: Int?) -> Data? {
+            guard let index, index >= 0, index < blobs.count else { return nil }
+            return blobs[index]
+        }
+        /// Stores image data under a new file name (nil if it is not an image).
+        func storeLogo(_ index: Int?) -> String? {
+            guard let data = blob(index), UIImage(data: data) != nil else { return nil }
+            return try? LogoStore.shared.save(pngData: data)
+        }
+
+        let existingLeagues: [League]  = (try? context.fetch(FetchDescriptor<League>())) ?? []
+        let existingTeams: [Team]      = (try? context.fetch(FetchDescriptor<Team>())) ?? []
+        var leaguesByID: [UUID: League] = [:]
+        for league in existingLeagues { leaguesByID[league.id] = league }
+        var teamsByID: [UUID: Team] = [:]
+        for team in existingTeams { teamsByID[team.id] = team }
+        var nextOrder: Int = (existingLeagues.map { $0.sortOrder }.max() ?? -1) + 1
+
+        for entry in manifest.leagues {
+            let league: League
+            var takeSettings: Bool = overwrite
+            if let found = leaguesByID[entry.id] {
+                league = found
+                if overwrite {
+                    league.name = entry.name
+                    if let file = storeLogo(entry.icon) {
+                        LogoStore.shared.delete(league.iconFileName)
+                        league.iconFileName = file
+                    }
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                league = League(name: entry.name, iconFileName: storeLogo(entry.icon) ?? "", sortOrder: nextOrder)
+                league.id = entry.id
+                nextOrder += 1
+                context.insert(league)
+                leaguesByID[entry.id] = league
+                takeSettings = true
+                added += 1
+            }
+
+            for item in entry.teams {
+                if let team = teamsByID[item.id] {
+                    if overwrite {
+                        team.name     = item.name
+                        team.city     = item.city
+                        team.leagueID = league.id
+                        if let file = storeLogo(item.logo) {
+                            LogoStore.shared.delete(team.logoFileName)
+                            team.logoFileName = file
+                        }
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else if let file = storeLogo(item.logo) {
+                    let team: Team = Team(name: item.name, city: item.city, logoFileName: file, leagueID: league.id)
+                    team.id = item.id
+                    context.insert(team)
+                    teamsByID[item.id] = team
+                    added += 1
+                } else {
+                    failed += 1
+                }
+            }
+
+            if takeSettings {
+                for (base, data) in entry.settings where settingKeys.contains(base) {
+                    UserDefaults.standard.set(data, forKey: LeagueScope.key(base, league: league.id))
+                }
+                if let date = entry.gameDayDate {
+                    UserDefaults.standard.set(date, forKey: LeagueScope.key(dateKey, league: league.id))
+                }
+            }
+        }
+
+        if !manifest.overlays.isEmpty {
+            let existing: [MaskItem] = (try? context.fetch(FetchDescriptor<MaskItem>())) ?? []
+            var byID: [UUID: MaskItem] = [:]
+            for mask in existing { byID[mask.id] = mask }
+            for item in manifest.overlays {
+                guard let data = blob(item.file), item.box.count == 4, UIImage(data: data) != nil else { failed += 1; continue }
+                let box: NormalizedRect = NormalizedRect(x: item.box[0], y: item.box[1], width: item.box[2], height: item.box[3])
+                if let mask = byID[item.id] {
+                    guard overwrite else { skipped += 1; continue }
+                    if let file = try? MaskStore.shared.save(pngData: data) {
+                        MaskStore.shared.delete(mask.fileName)
+                        mask.fileName = file
+                    }
+                    mask.name           = item.name
+                    mask.formatRaw      = item.format
+                    mask.orientationRaw = item.orientation
+                    mask.box            = box
+                    updated += 1
+                } else if let file = try? MaskStore.shared.save(pngData: data) {
+                    let mask: MaskItem = MaskItem(name: item.name, fileName: file,
+                                                  format: CanvasFormat(rawValue: item.format) ?? .portrait4x5,
+                                                  orientation: LayoutOrientation(rawValue: item.orientation) ?? .horizontal,
+                                                  box: box)
+                    mask.id = item.id
+                    context.insert(mask)
+                    added += 1
+                } else {
+                    failed += 1
+                }
+            }
+        }
+
+        if !manifest.sponsors.isEmpty {
+            let existing: [Sponsor] = (try? context.fetch(FetchDescriptor<Sponsor>())) ?? []
+            var byID: [UUID: Sponsor] = [:]
+            for sponsor in existing { byID[sponsor.id] = sponsor }
+            for item in manifest.sponsors {
+                if let sponsor = byID[item.id] {
+                    guard overwrite else { skipped += 1; continue }
+                    if let file = storeLogo(item.file) {
+                        LogoStore.shared.delete(sponsor.fileName)
+                        sponsor.fileName = file
+                    }
+                    sponsor.name = item.name
+                    updated += 1
+                } else if let file = storeLogo(item.file) {
+                    let sponsor: Sponsor = Sponsor(name: item.name, fileName: file)
+                    sponsor.id = item.id
+                    context.insert(sponsor)
+                    added += 1
+                } else {
+                    failed += 1
+                }
+            }
+        }
+
+        for item in manifest.fonts {
+            guard let data = blob(item.file) else { failed += 1; continue }
+            switch FontManager.shared.installFont(data: data, fileName: item.fileName, replace: overwrite) {
+                case .added   : added += 1
+                case .updated : updated += 1
+                case .skipped : skipped += 1
+                case .invalid : failed += 1
+            }
+        }
+
+        try? context.save()
+        NotificationCenter.default.post(name: importedNotification, object: nil)
+
+        var parts: [String] = ["\(added) added"]
+        if updated > 0 { parts.append("\(updated) overwritten") }
+        if skipped > 0 { parts.append("\(skipped) kept as they were") }
+        if failed  > 0 { parts.append("\(failed) could not be imported") }
+        return "Import finished: " + parts.joined(separator: ", ") + "."
+    }
+}

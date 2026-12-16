@@ -88,6 +88,33 @@ final class FontManager {
         registerAll()
     }
 
+    /// The file of an imported font (for the export of a package).
+    func fontData(for font: UserFont) -> Data? {
+        try? Data(contentsOf: directory.appendingPathComponent(font.fileName))
+    }
+
+    enum InstallResult { case added, updated, skipped, invalid }
+
+    /// Installs a font from a package. An existing file with the same name is only replaced if `replace`.
+    func installFont(data: Data, fileName: String, replace: Bool) -> InstallResult {
+        let name: String = (fileName as NSString).lastPathComponent
+        guard ["ttf", "otf"].contains((name as NSString).pathExtension.lowercased()) else { return .invalid }
+        let destination: URL = directory.appendingPathComponent(name)
+        let exists: Bool = FileManager.default.fileExists(atPath: destination.path)
+        if exists && !replace { return .skipped }
+        if exists {
+            _ = CTFontManagerUnregisterFontsForURL(destination as CFURL, .process, nil)
+            try? FileManager.default.removeItem(at: destination)
+        }
+        do { try data.write(to: destination, options: .atomic) } catch { return .invalid }
+        if register(destination).isEmpty {
+            try? FileManager.default.removeItem(at: destination)
+            return .invalid
+        }
+        registerAll()
+        return exists ? .updated : .added
+    }
+
     func remove(_ font: UserFont) {
         let url = directory.appendingPathComponent(font.fileName)
         _ = CTFontManagerUnregisterFontsForURL(url as CFURL, .process, nil)

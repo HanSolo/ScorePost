@@ -99,8 +99,8 @@ final class EditorProject {
     /// Switches to another league. Everything that is stored per league is reloaded: scores, looks, positions,
     /// Game Day setups, the halftime/final photos and the last home and away team.
     /// Pass the teams (at least those of the new league); the stored teams are looked up among them.
-    func switchLeague(to id: UUID, teams: [Team]) {
-        guard id != leagueID else { return }
+    func switchLeague(to id: UUID, teams: [Team], force: Bool = false) {
+        guard force || id != leagueID else { return }
         LeagueScope.setCurrent(id)
         leagueID      = id
 

@@ -67,7 +67,12 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 **Moving things (Layout tool)**
 - Game Day: title, date & time, address, the logo group. Halftime/final: title, each team logo, each score, the line or
   "vs". Sponsor logo on every post type. Positions are kept per post type, format and arrangement.
-- Orange dashed frames mark movable items; double tap resets, "Reset positions" restores the defaults.
+- Orange dashed frames mark movable items. Moving needs a selection: tap an item (smallest frame under the finger, or the
+  nearest within about 20 points; tapping the same spot again picks the next item there), or tap its name chip under the
+  preview. The selected item has a solid frame with a name label (tap its x to deselect; a tap on nothing deselects too)
+  and moves when you drag anywhere on the preview, so the finger never covers it. Four arrows move it by one grid cell
+  (half a percent without grid). Double tap resets the selected item (all items when none is selected), "Reset positions"
+  restores all defaults (`SelectionBar`, `EditorProject.selectedTarget`).
 - **Grid:** Layout tool, "Snap to grid" with cell sizes 2.5, 5 or 10 % of the canvas width (square cells, one setting for the whole app).
   The grid is shown faintly while editing and clearer while dragging. Logos snap with an edge or their center, texts and
   scores with their center. Order of priority: canvas center, other items, grid.
@@ -84,6 +89,18 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 
 **About**
 - Info button in the Library toolbar: app icon, version and build, privacy note, Apache 2.0 notice, link to the font licenses (`AboutView`).
+
+**Export and import (move to another device)**
+- Library tab, section "Move to another device". Export: choose leagues (with teams, logos, looks, text styles, positions,
+  titles, Game Day setups and date), overlays, sponsor logos and your own fonts; the app writes one `ScorePost.scorepost`
+  file that you share (AirDrop, iCloud Drive, Mail). Import: pick the file (or open it with ScorePost) and see what it
+  holds; "Keep mine" only adds new items, "Overwrite" replaces items with the same id (teams, overlays, sponsors, fonts and the
+  stored layouts of leagues).
+- Teams, overlays, sponsors and leagues keep their ids, so the stored layouts still point at the right items. Files get new
+  names on the receiving device. Photos, scores, the selected teams and the grid setting are not included.
+- Format: `SPK1`, 8 byte manifest length, JSON manifest, then the files back to back (`TransferPackage.swift`); the
+  logic is in `TransferService.swift`. To open a package straight from Files or AirDrop, the target needs the exported type
+  `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).
 
 **Library**
 - Teams, Sponsors, Overlays, Built-in fonts and My fonts; each section collapses with a tap on its header, the state is remembered.
@@ -110,6 +127,7 @@ Keys carry the league id as suffix (`ScorePost.scores.<league id>`), session pho
 |---|---|
 | Scores, looks (overlay, arrangement, title text, text style with title/score fonts, switches, logo size) | UserDefaults (`ScorePost.scores`, `ScorePost.looks`) |
 | Game Day date and time | UserDefaults (`ScorePost.gameDayDate`, per league) |
+| Packages (export/import) | one `.scorepost` file, no stored state |
 | Text/logo positions | UserDefaults (`ScorePost.textOffsets`, Game Day per home team in `ScorePost.gameDaySetups`) |
 | Last teams, active league | UserDefaults (`ScorePost.homeTeamID`, `ScorePost.awayTeamID`, `ScorePost.activeLeagueID`) |
 | Teams, leagues, overlays, sponsors | SwiftData (`Team`, `League`, `MaskItem`, `Sponsor`); sponsor choice and size in `ScorePost.looks` |
