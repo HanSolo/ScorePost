@@ -47,6 +47,7 @@ struct ControlsPanel: View {
     let pickMask               : () -> Void
     let pickSponsor            : () -> Void
     let pickSponsor2           : () -> Void
+    let pickFile               : () -> Void
 
     @State private var tool: EditorTool = .photo
     @State private var textPage: TextPage = .texts
@@ -153,6 +154,10 @@ struct ControlsPanel: View {
                 }
                 .labelStyle(.iconOnly)
                 .disabled(project.photo == nil)
+            }
+
+            Button { pickFile() } label: {
+                Label("From Files or camera folder…", systemImage: "folder")
             }
 
             caption("Drag the preview to move the photo, pinch to zoom, double-tap to reset.")
@@ -512,7 +517,7 @@ struct ControlsPanel: View {
 
     private var outputPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle("Show profile-grid safe zone", isOn: $showSafeZone)
+            Toggle("Show safe zone (dimmed, red lines, items snap to it)", isOn: $showSafeZone)
             Toggle("Export as JPEG (otherwise PNG)", isOn: $exportAsJPEG)
             caption("Save the image with the button at the top right. It is stored in your photo library.")
         }

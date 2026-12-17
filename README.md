@@ -21,7 +21,18 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 
 **Posts and photo**
 - **Post types:** Halftime score, Final score, Game Day. Each has its own photo, scores, overlay, layout and text style.
-- **Formats:** 4:5, 3:4, 1:1, 1.91:1, 9:16 (1080 px wide export, PNG or JPEG).
+- **Safe zone:** the toggle in the layout panel dims everything outside the 3:4 window of Instagram's profile grid (and on
+  9:16 the top and bottom 240 px that the Story and Reel interface covers) and draws red dashed lines along its edges, so it
+  stays visible on dark photos. While it is shown, items snap with their edges to the inside of the zone (blue line);
+  items that do not fit into the zone on an axis are left alone (`CanvasFormat.safeWindow`, `EditorProject.safeZoneOn`).
+- **Formats:** 4:5, 3:4, 1:1, 1.91:1, 16:9 (1200 x 675, for X), 9:16 (1080 px wide export, 1200 px for 16:9, PNG or JPEG).
+- **Photos from Files and camera folders:** "From Files or camera folder..." in the Photo tool opens a browser
+  (`PhotoBrowserSheet`). The chosen folder is remembered with a bookmark (`FolderAccess`); photos come as a grid, newest
+  first, with capture time, RAW badge and the in-camera star rating, filter "All / Only rated / 2-5 stars and more" (remembered), optional hiding of the JPEG
+  next to a RAW. A single file can be picked too. RAW (ARW, CR2/CR3, NEF, RAF, RW2, DNG ...) is decoded by Core Image
+  (`CIRAWFilter`, scaled while decoding); which camera models work depends on the iOS version. Stars are read from
+  `xmp:Rating` in the first 192 KB of the file (verified with a Nikon Z9 NEF; other brands still to check with sample
+  files). Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
 - **Photo:** pinch to zoom, drag to pan, double tap to reset. Halftime/final photos survive app termination;
   Game Day photos are stored per home team.
 - **Darkness:** Layout tool, slider for the built-in overlay (0 to 100 %): how strongly its dark gradient dims the photo. Default 100 % for halftime/final, 40 % for Game Day. Saved per post type and league (`KindLook.dim`).

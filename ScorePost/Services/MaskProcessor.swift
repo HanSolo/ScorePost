@@ -29,7 +29,7 @@ nonisolated enum MaskImportError: LocalizedError {
             case .unreadable:
                 return "The file could not be read as an image."
             case .unsupportedSize(let w, let h):
-                return "Size \(w)×\(h) does not match a supported format (4:5, 3:4, 1:1, 1.91:1 or 9:16)."
+                return "Size \(w)×\(h) does not match a supported format (4:5, 3:4, 1:1, 1.91:1, 16:9 or 9:16)."
             case .noTransparency:
                 return "The image has no transparent area, so it would cover the whole photo. Export it as PNG with transparency."
         }

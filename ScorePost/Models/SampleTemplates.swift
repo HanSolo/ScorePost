@@ -265,7 +265,7 @@ enum SampleTemplates {
         let W         = size.width
         let H         = size.height
         let margin    = W * 0.06
-        let landscape = f == .landscape
+        let landscape = f == .landscape || f == .wide16x9
         let dateH     = H * (landscape ? 0.06 : 0.05)     // one row; date and time are two rows
         let blockH    = 2 * dateH
         let addrH     = H * (landscape ? 0.05 : 0.045)

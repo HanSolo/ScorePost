@@ -63,8 +63,14 @@ final class EditorProject {
         var linesX     : [Double] = []
         /// Horizontal lines (y as 0...1) where the item lines up with another item.
         var linesY     : [Double] = []
+        /// Edges of the safe zone the dragged item is snapped to (x or y as 0...1).
+        var safeX      : [Double] = []
+        var safeY      : [Double] = []
     }
     var snapGuide = SnapGuide()
+
+    /// The safe zone is shown: items snap to its edges (set by the editor view).
+    var safeZoneOn: Bool = false
 
     /// Snap to a grid while moving things (one setting for the whole app). `gridStep` is the cell width as a
     /// fraction of the canvas width; the cells are square.
@@ -659,18 +665,29 @@ final class EditorProject {
             guide.linesY = [hit.line]
         }
 
+        // Safe zone (only while it is shown): the edges of the item snap to the inside of the zone
+        let aligned: CGRect = r.offsetBy(dx: o.dx, dy: o.dy)
+        if !guide.vertical, guide.linesX.isEmpty, let hit = safeZoneSnap(aligned, axis: .x) {
+            o.dx += hit.delta
+            guide.safeX = [hit.line]
+        }
+        if !guide.horizontal, guide.linesY.isEmpty, let hit = safeZoneSnap(aligned, axis: .y) {
+            o.dy += hit.delta
+            guide.safeY = [hit.line]
+        }
+
         // Grid: blocks snap with an edge or their center, texts and scores with their center
         if gridOn {
             let m2: CGRect = r.offsetBy(dx: o.dx, dy: o.dy)
             let stepX: Double = gridStep
             let stepY: Double = gridStep * Double(format.size.width / format.size.height)
             let block: Bool = isBlock(target)
-            if !guide.vertical, guide.linesX.isEmpty,
+            if !guide.vertical, guide.linesX.isEmpty, guide.safeX.isEmpty,
                let hit = gridSnap(block ? [m2.minX, m2.midX, m2.maxX] : [m2.midX], step: stepX) {
                 o.dx += hit.delta
                 guide.linesX = [hit.line]
             }
-            if !guide.horizontal, guide.linesY.isEmpty,
+            if !guide.horizontal, guide.linesY.isEmpty, guide.safeY.isEmpty,
                let hit = gridSnap(block ? [m2.minY, m2.midY, m2.maxY] : [m2.midY], step: stepY) {
                 o.dy += hit.delta
                 guide.linesY = [hit.line]
@@ -680,7 +697,9 @@ final class EditorProject {
 
         if (guide.vertical && !snapGuide.vertical) || (guide.horizontal && !snapGuide.horizontal)
             || (!guide.linesX.isEmpty && guide.linesX != snapGuide.linesX)
-            || (!guide.linesY.isEmpty && guide.linesY != snapGuide.linesY) {
+            || (!guide.linesY.isEmpty && guide.linesY != snapGuide.linesY)
+            || (!guide.safeX.isEmpty && guide.safeX != snapGuide.safeX)
+            || (!guide.safeY.isEmpty && guide.safeY != snapGuide.safeY) {
             UISelectionFeedbackGenerator().selectionChanged()
         }
         if guide != snapGuide { snapGuide = guide }
@@ -689,6 +708,25 @@ final class EditorProject {
     }
 
     private enum Axis { case x, y }
+
+    /// The edge of the safe zone that is closest to an edge of `moved` (within 1.5 % of the canvas). Only for an
+    /// item that fits into the zone on that axis; nothing if the safe zone is off or has no inset on that axis.
+    private func safeZoneSnap(_ moved: CGRect, axis: Axis) -> (delta: Double, line: Double)? {
+        guard safeZoneOn, let window = format.safeWindow else { return nil }
+        let low: Double  = axis == .x ? window.minX : window.minY
+        let high: Double = axis == .x ? window.maxX : window.maxY
+        guard high - low < 0.999 else { return nil }
+        let first: Double = axis == .x ? moved.minX : moved.minY
+        let last: Double  = axis == .x ? moved.maxX : moved.maxY
+        guard last - first <= high - low else { return nil }
+        let pairs: [(Double, Double)] = [(first, low), (last, high)]
+        var best: (delta: Double, line: Double)?
+        for pair in pairs {
+            let d: Double = pair.1 - pair.0
+            if abs(d) < 0.015, best == nil || abs(d) < abs(best!.delta) { best = (d, pair.1) }
+        }
+        return best
+    }
 
     /// The nearest grid line for any of the values (closer than 40 % of a cell, at most 1.2 % of the canvas).
     private func gridSnap(_ values: [Double], step: Double) -> (delta: Double, line: Double)? {

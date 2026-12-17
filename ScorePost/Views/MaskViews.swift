@@ -17,6 +17,7 @@ extension CanvasFormat {
             case .portrait3x4 : return "3:4"
             case .square      : return "1:1"
             case .landscape   : return "1.91:1"
+            case .wide16x9    : return "16:9"
             case .story       : return "9:16"
         }
     }

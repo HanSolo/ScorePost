@@ -21,6 +21,7 @@ enum EditorSheet: Identifiable {
     case mask
     case sponsor
     case sponsor2
+    case files
 
     var id: String {
         switch self {
@@ -28,6 +29,7 @@ enum EditorSheet: Identifiable {
             case .mask           : return "mask"
             case .sponsor        : return "sponsor"
             case .sponsor2       : return "sponsor2"
+            case .files          : return "files"
         }
     }
 }
@@ -96,7 +98,8 @@ struct EditorView: View {
                               pickTeam: { sheet = .team($0) },
                               pickMask: { sheet = .mask },
                               pickSponsor: { sheet = .sponsor },
-                              pickSponsor2: { sheet = .sponsor2 })
+                              pickSponsor2: { sheet = .sponsor2 },
+                              pickFile: { sheet = .files })
                 .id(project.leagueID)
             }
             .navigationTitle("ScorePost")
@@ -126,6 +129,10 @@ struct EditorView: View {
                         SponsorPickerSheet(current: project.sponsorID) { project.sponsorID = $0 }
                     case .sponsor2:
                         SponsorPickerSheet(current: project.sponsor2ID) { project.sponsor2ID = $0 }
+                    case .files:
+                        PhotoBrowserSheet { url in
+                            Task { await loadPhoto(url: url) }
+                        }
                 }
             }
             // Overlays can be renamed, resized or deleted in the Library: pick up the changes.
@@ -143,6 +150,7 @@ struct EditorView: View {
             }
             .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
             .onChange(of: sponsors.map { "\($0.id)\($0.fileName)" }) { _, _ in project.refreshSponsors(sponsors) }
+            .onChange(of: showSafeZone) { _, new in project.safeZoneOn = new }
             // After an import the stored layouts may have changed: load them again
             .onReceive(NotificationCenter.default.publisher(for: TransferService.importedNotification)) { _ in
                 Task { @MainActor in
@@ -177,6 +185,18 @@ struct EditorView: View {
             ImageLoader.downsampled(data: data, maxPixel: 3200)
         }.value
         if let image { project.setPhoto(image) } else { message = "The photo could not be decoded." }
+    }
+
+    /// A photo from the Files app or a camera folder (JPEG, HEIC, PNG or RAW).
+    private func loadPhoto(url: URL) async {
+        let image: UIImage? = await Task.detached(priority: .userInitiated) {
+            PhotoFiles.load(url: url, maxPixel: 3200)
+        }.value
+        if let image {
+            project.setPhoto(image)
+        } else {
+            message = "The photo could not be loaded. RAW files from a very new camera may need a newer iOS version."
+        }
     }
 
     private func save() async {

@@ -75,6 +75,19 @@ struct PreviewArea: View {
                             .offset(x: x * size.width * scale - 0.75)
                             .allowsHitTesting(false)
                     }
+                    // The item sits exactly on an edge of the safe zone
+                    ForEach(project.snapGuide.safeX, id: \.self) { x in
+                        Rectangle().fill(Color.blue)
+                            .frame(width: 2.5, height: size.height * scale)
+                            .offset(x: x * size.width * scale - 1.25)
+                            .allowsHitTesting(false)
+                    }
+                    ForEach(project.snapGuide.safeY, id: \.self) { y in
+                        Rectangle().fill(Color.blue)
+                            .frame(width: size.width * scale, height: 2.5)
+                            .offset(y: y * size.height * scale - 1.25)
+                            .allowsHitTesting(false)
+                    }
                     ForEach(project.snapGuide.linesY, id: \.self) { y in
                         Rectangle().fill(Color.pink)
                             .frame(width: size.width * scale, height: 1.5)
@@ -109,14 +122,23 @@ struct PreviewArea: View {
                             y: above ? r.minY * scale - 26 : min(r.maxY * scale + 2, size.height * scale - 26))
                 }
 
-                if showSafeZone, let crop = project.format.gridCropWidth {
-                    let bar = (size.width - crop) / 2 * scale
-                    HStack(spacing: 0) {
-                        Rectangle().fill(.black.opacity(0.5)).frame(width: bar)
-                        Spacer(minLength: 0)
-                        Rectangle().fill(.black.opacity(0.5)).frame(width: bar)
+                if showSafeZone, let window = project.format.safeWindow {
+                    let w: CGFloat = size.width * scale
+                    let h: CGFloat = size.height * scale
+                    let zone: CGRect = CGRect(x: window.minX * w, y: window.minY * h, width: window.width * w, height: window.height * h)
+                    ZStack {
+                        // Dimmed outside the zone, plus lines: a dark photo hides the dimming
+                        Path { (path: inout Path) in
+                            path.addRect(CGRect(x: 0, y: 0, width: w, height: h))
+                            path.addRect(zone)
+                        }
+                        .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+                        safeZoneLines(zone, width: w, height: h)
+                            .stroke(Color.white.opacity(0.65), lineWidth: 3.5)
+                        safeZoneLines(zone, width: w, height: h)
+                            .stroke(Color.red, style: StrokeStyle(lineWidth: 1.8, dash: [7, 4]))
                     }
-                    .frame(width: size.width * scale, height: size.height * scale)
+                    .frame(width: w, height: h)
                     .allowsHitTesting(false)
                 }
             }
@@ -188,6 +210,20 @@ struct PreviewArea: View {
                 gestureBase = nil
                 project.commitTransform()
             }
+    }
+
+    /// The lines along the edges of the safe zone (only where it cuts something off).
+    private func safeZoneLines(_ zone: CGRect, width: CGFloat, height: CGFloat) -> Path {
+        Path { (path: inout Path) in
+            if zone.minX > 0.5 {
+                path.move(to: CGPoint(x: zone.minX, y: 0)); path.addLine(to: CGPoint(x: zone.minX, y: height))
+                path.move(to: CGPoint(x: zone.maxX, y: 0)); path.addLine(to: CGPoint(x: zone.maxX, y: height))
+            }
+            if zone.minY > 0.5 {
+                path.move(to: CGPoint(x: 0, y: zone.minY)); path.addLine(to: CGPoint(x: width, y: zone.minY))
+                path.move(to: CGPoint(x: 0, y: zone.maxY)); path.addLine(to: CGPoint(x: width, y: zone.maxY))
+            }
+        }
     }
 
     /// A tap selects an item: the smallest frame under the finger, or the nearest one within about 20 points.
