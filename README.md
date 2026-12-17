@@ -28,11 +28,11 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - **Formats:** 4:5, 3:4, 1:1, 1.91:1, 16:9 (1200 x 675, for X), 9:16 (1080 px wide export, 1200 px for 16:9, PNG or JPEG).
 - **Photos from Files and camera folders:** "From Files or camera folder..." in the Photo tool opens a browser
   (`PhotoBrowserSheet`). The chosen folder is remembered with a bookmark (`FolderAccess`); photos come as a grid, newest
-  first, with capture time, RAW badge and the in-camera star rating, filter "All / Only rated / 2-5 stars and more" (remembered), optional hiding of the JPEG
+  first, with capture time, RAW badge and the in-camera star rating, filter "All / Only rated / 2-5 stars and more" (remembered); a note appears when no file in the folder has a rating, optional hiding of the JPEG
   next to a RAW. A single file can be picked too. RAW (ARW, CR2/CR3, NEF, RAF, RW2, DNG ...) is decoded by Core Image
   (`CIRAWFilter`, scaled while decoding); which camera models work depends on the iOS version. Stars are read from
-  `xmp:Rating` in the first 192 KB of the file (verified with a Nikon Z9 NEF; other brands still to check with sample
-  files). Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
+  `xmp:Rating` in the first 192 KB of the file (Nikon Z9 NEF verified); Sony keeps it in the MakerNote (tag 0x2002, `sonyRating`, checked with an ILCE-7 ARW
+  whose rating a tool had set; not yet with an in-camera rating); Canon EOS R5 CR3 has `xmp:Rating` at about 33 KB (works with the XMP reader); Fuji, Panasonic, Leica still to check with sample files. Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
 - **Photo:** pinch to zoom, drag to pan, double tap to reset. Halftime/final photos survive app termination;
   Game Day photos are stored per home team.
 - **Darkness:** Layout tool, slider for the built-in overlay (0 to 100 %): how strongly its dark gradient dims the photo. Default 100 % for halftime/final, 40 % for Game Day. Saved per post type and league (`KindLook.dim`).

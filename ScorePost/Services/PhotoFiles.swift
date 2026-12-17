@@ -119,10 +119,79 @@ nonisolated enum PhotoFiles {
         if let handle = try? FileHandle(forReadingFrom: url) {
             defer { try? handle.close() }
             if let head = try? handle.read(upToCount: 196_608) {
-                result.rating = rating(inHead: head)
+                let xmp  : Int? = rating(inHead: head)
+                let sony : Int? = sonyRating(inHead: head)
+                // XMP first; Sony cameras keep the rating in their MakerNote instead
+                result.rating = (xmp ?? 0) > 0 ? xmp : (sony ?? xmp)
             }
         }
         return result
+    }
+
+    // MARK: - Sony
+
+    /// Sony writes no XMP: the rating is tag 0x2002 of the Sony MakerNote (0...5). Found by walking the TIFF
+    /// structure (IFD0 -> Exif IFD -> MakerNote), which works for ARW and for JPEG from the same camera.
+    /// (Checked with an ILCE-7 ARW whose rating was set to 5 by a tool; not yet with an in-camera rating.)
+    static func sonyRating(inHead data: Data) -> Int? {
+        guard let base: Int = tiffStart(in: data), base + 8 <= data.count else { return nil }
+        let little: Bool = data[base] == 0x49
+
+        func u16(_ at: Int) -> Int? {
+            guard at >= 0, at + 2 <= data.count else { return nil }
+            let a: Int = Int(data[at])
+            let b: Int = Int(data[at + 1])
+            return little ? (a | (b << 8)) : ((a << 8) | b)
+        }
+        func u32(_ at: Int) -> Int? {
+            guard let first: Int = u16(at), let second: Int = u16(at + 2) else { return nil }
+            return little ? (first | (second << 16)) : ((first << 16) | second)
+        }
+        /// Position of the value of tag `wanted` in the IFD at `ifd` (the 4 bytes after tag, type and count), and its type.
+        func find(_ wanted: Int, ifd: Int) -> (valueAt: Int, type: Int, count: Int)? {
+            guard let n: Int = u16(ifd), n < 500 else { return nil }
+            for i in 0..<n {
+                let entry: Int = ifd + 2 + i * 12
+                guard let tag: Int = u16(entry), let type: Int = u16(entry + 2), let count: Int = u32(entry + 4) else { return nil }
+                if tag == wanted { return (entry + 8, type, count) }
+            }
+            return nil
+        }
+
+        guard let ifd0Offset: Int = u32(base + 4) else { return nil }
+        let ifd0: Int = base + ifd0Offset
+        // Only Sony: tag 0x2002 means something else for other makes
+        guard let make = find(0x010F, ifd: ifd0), make.count >= 4, make.count > 4,
+              let makeOffset: Int = u32(make.valueAt), base + makeOffset + 4 <= data.count else { return nil }
+        let text: [UInt8] = Array(data[(base + makeOffset)..<(base + makeOffset + 4)])
+        guard text == [0x53, 0x4F, 0x4E, 0x59] else { return nil }                      // "SONY"
+
+        guard let exif = find(0x8769, ifd: ifd0), let exifOffset: Int = u32(exif.valueAt) else { return nil }
+        guard let note = find(0x927C, ifd: base + exifOffset), let noteOffset: Int = u32(note.valueAt) else { return nil }
+        var noteIFD: Int = base + noteOffset
+        if noteIFD + 9 <= data.count, Array(data[noteIFD..<(noteIFD + 8)]) == Array("SONY DSC".utf8) { noteIFD += 12 }
+
+        guard let entry = find(0x2002, ifd: noteIFD) else { return nil }
+        let value: Int?
+        switch entry.type {
+            case 3  : value = u16(entry.valueAt)
+            case 4  : value = u32(entry.valueAt)
+            default : value = nil
+        }
+        guard let rating: Int = value, rating >= 0, rating <= 5 else { return nil }
+        return rating
+    }
+
+    /// Start of the TIFF structure: the file itself for TIFF-based RAW formats, behind "Exif" for a JPEG.
+    private static func tiffStart(in data: Data) -> Int? {
+        if data.count > 8 {
+            let little: Bool = data[0] == 0x49 && data[1] == 0x49 && data[2] == 0x2A && data[3] == 0x00
+            let big   : Bool = data[0] == 0x4D && data[1] == 0x4D && data[2] == 0x00 && data[3] == 0x2A
+            if little || big { return 0 }
+        }
+        let marker: Data = Data([0x45, 0x78, 0x69, 0x66, 0x00, 0x00])                    // "Exif\0\0"
+        if let found = data.range(of: marker, options: [], in: 0..<min(data.count, 65_536)) { return found.upperBound }
+        return nil
     }
 
     /// The in-camera star rating: cameras write it as the XMP property xmp:Rating near the start of the file

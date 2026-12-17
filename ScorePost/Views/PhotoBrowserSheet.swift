@@ -151,6 +151,13 @@ struct PhotoBrowserSheet: View {
         return list
     }
 
+    /// All files are read and none has a star rating: probably the camera does not store it in the file.
+    private var noRatingsFound: Bool {
+        if model.loading || model.reading || model.items.isEmpty { return false }
+        for item in model.items where (item.rating ?? 0) > 0 { return false }
+        return true
+    }
+
     var body: some View {
         NavigationStack {
             content
@@ -206,6 +213,15 @@ struct PhotoBrowserSheet: View {
         } else {
             VStack(spacing: 0) {
                 header
+                if noRatingsFound {
+                    Label("No star ratings found in this folder. Not every camera stores its rating inside the file.",
+                          systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 6)
+                }
                 if model.loading {
                     ProgressView("Reading folder…").frame(maxHeight: .infinity)
                 } else if visibleItems.isEmpty {
