@@ -286,6 +286,8 @@ enum SampleTemplates {
             let logoY  = H * 0.33
             var dateY  = logoY + logo + H * 0.05
             if options.logos == nil { dateY = logoY + logo / 2 - blockH / 2 }
+            let nameH  : CGFloat = options.logos != nil && options.names == .below ? logo * 0.30 : 0
+            dateY += nameH
             let addrY  = dateY + blockH + H * 0.012
 
             if options.showTitle {
@@ -297,6 +299,14 @@ enum SampleTemplates {
                     slots.append(slot(.versus, CGRect(x: W / 2 - gap / 2, y: logoY + logo * 0.30, width: gap, height: logo * 0.40), in: size, style: versus))
                 }
                 slots.append(slot(.awayLogo, CGRect(x: W / 2 + gap / 2, y: logoY, width: logo, height: logo), in: size))
+                if options.names != .off {
+                    // Wider than the logo, so a long name has room; the text shrinks to fit
+                    let nameW : CGFloat = min(logo * 1.5, W / 2 - margin)
+                    let nameBox: CGFloat = logo * 0.30
+                    let nameY : CGFloat = options.names == .below ? logoY + logo + logo * 0.02 : logoY - nameBox - logo * 0.02
+                    slots.append(slot(.homeName, CGRect(x: W / 2 - gap / 2 - logo / 2 - nameW / 2, y: nameY, width: nameW, height: nameBox), in: size, style: plain))
+                    slots.append(slot(.awayName, CGRect(x: W / 2 + gap / 2 + logo / 2 - nameW / 2, y: nameY, width: nameW, height: nameBox), in: size, style: plain))
+                }
             }
             if options.showDateTime {
                 slots.append(slot(.dateTime, CGRect(x: margin, y: dateY, width: W - 2 * margin, height: dateH), in: size, style: plain))
@@ -305,6 +315,7 @@ enum SampleTemplates {
             if options.showAddress {
                 slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))
             }
+            slots.append(contentsOf: extraSlots(options.extras, size: size, titleY: titleY, titleH: titleH, belowY: addrY + addrH, style: plain))
             return slots
         }
 
@@ -340,6 +351,28 @@ enum SampleTemplates {
         if options.showAddress {
             slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))
         }
+        slots.append(contentsOf: extraSlots(options.extras, size: size, titleY: titleY, titleH: titleH, belowY: addrY + addrH, style: plain))
         return slots
+    }
+
+    /// The free text lines of a game day post: a header above the title, a subtitle under it, a line under the
+    /// address and a footer at the bottom. The user moves them wherever they belong.
+    private static func extraSlots(_ on: [Bool], size: CGSize, titleY: CGFloat, titleH: CGFloat, belowY: CGFloat, style: SlotStyle) -> [Slot] {
+        let W      : CGFloat = size.width
+        let H      : CGFloat = size.height
+        let margin : CGFloat = W * 0.06
+        let lineH  : CGFloat = H * 0.04
+        let frames : [CGRect] = [
+            CGRect(x: margin, y: H * 0.022,                 width: W - 2 * margin, height: lineH),
+            CGRect(x: margin, y: titleY + titleH + H * 0.004, width: W - 2 * margin, height: lineH),
+            CGRect(x: margin, y: min(belowY + H * 0.01, H * 0.90), width: W - 2 * margin, height: lineH),
+            CGRect(x: margin, y: H * 0.93,                  width: W - 2 * margin, height: lineH)
+        ]
+        let kinds: [SlotKind] = [.text1, .text2, .text3, .text4]
+        var result: [Slot] = []
+        for index in 0..<4 where index < on.count && on[index] {
+            result.append(slot(kinds[index], frames[index], in: size, style: style))
+        }
+        return result
     }
 }

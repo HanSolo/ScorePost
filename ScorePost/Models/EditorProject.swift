@@ -236,6 +236,7 @@ final class EditorProject {
                         case .dateTime, .time      : factor = ts.dateScale ?? 1.0
                         case .versus               : factor = ts.vsScale ?? 1.0
                         case .address              : factor = ts.addressScale ?? 1.0
+                        case .homeName, .awayName, .text1, .text2, .text3, .text4: factor = 1.0
                         default                    : factor = ts.textScale
                     }
                     style.fontScale *= factor
@@ -285,6 +286,12 @@ final class EditorProject {
                     result.slots[i].rect.height *= 2
                 }
             }
+            if isGameDay, let key = kind.styleKey {
+                let item: ItemStyle = itemStyle(key)
+                if let hex = item.fillHex { style.fillHex = hex }
+                style.fontScale *= item.scale ?? 1.0
+                style.item = item == ItemStyle() ? nil : item
+            }
             result.slots[i].style = style
         }
         return result
@@ -325,12 +332,15 @@ final class EditorProject {
         }
         result.orientation = orientation
         result.dim         = overlayDim
+        result.overlayHex  = overlayHex
 
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
                                     showDateTime: showDateTime,
                                     showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                                     logosAbove: logosAboveActive,
-                                    showVersus: !freeLogos || freeVersus)
+                                    showVersus: !freeLogos || freeVersus,
+                                    names: template.kind == .gameDay && !logosVertical ? namesMode : .off,
+                                    extras: (0..<4).map { (index: Int) -> Bool in template.kind == .gameDay && extraActive(index) })
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
         } else {
@@ -526,6 +536,201 @@ final class EditorProject {
             }
         }
         for (key, value) in added { gameDaySetups[setupKey, default: GameDaySetup()].offsets[key] = value }
+    }
+
+    // MARK: - Game day design (per home team)
+
+    private func saveSetups() { GameDaySetupStore.save(gameDaySetups) }
+
+    var namesMode: NameMode {
+        get { NameMode(rawValue: gameDaySetups[setupKey]?.namesMode ?? "") ?? .off }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].namesMode = newValue.rawValue; saveSetups() }
+    }
+
+    var versusMode: VersusMode {
+        get { VersusMode(rawValue: gameDaySetups[setupKey]?.versusMode ?? "") ?? .vs }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].versusMode = newValue.rawValue; saveSetups() }
+    }
+
+    var versusCustom: String {
+        get { gameDaySetups[setupKey]?.versusCustom ?? "" }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].versusCustom = newValue; saveSetups() }
+    }
+
+    /// The text between the teams: "vs" (always on halftime/final), "at", "@" or the user's own.
+    var versusText: String {
+        guard template.kind == .gameDay else { return "vs" }
+        switch versusMode {
+            case .vs     : return "vs"
+            case .at     : return "at"
+            case .symbol : return "@"
+            case .custom :
+                let custom: String = versusCustom.trimmingCharacters(in: .whitespacesAndNewlines)
+                return custom.isEmpty ? "vs" : custom
+        }
+    }
+
+    /// Replaces the formatted date ("TONIGHT") when not empty.
+    var dateText: String {
+        get { gameDaySetups[setupKey]?.dateText ?? "" }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].dateText = newValue; saveSetups() }
+    }
+
+    var timeText: String {
+        get { gameDaySetups[setupKey]?.timeText ?? "" }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].timeText = newValue; saveSetups() }
+    }
+
+    /// Date and time as shown on the post (format and language: Game Day tab).
+    var dateString: String {
+        let custom: String = dateText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { return custom }
+        let settings: TextStyleSettings = textSettings
+        return PostDateFormat.dateString(date,
+                                         style: PostDateStyle(rawValue: settings.dateStyle ?? "") ?? .numeric)
+    }
+
+    var timeString: String {
+        let custom: String = timeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { return custom }
+        let settings: TextStyleSettings = textSettings
+        return PostDateFormat.timeString(date,
+                                         style: PostTimeStyle(rawValue: settings.timeStyle ?? "") ?? .h24)
+    }
+
+    /// The four free text lines (index 0...3) and whether each is switched on.
+    var extraTexts: [String] {
+        get {
+            var list: [String] = gameDaySetups[setupKey]?.extraTexts ?? []
+            while list.count < 4 { list.append("") }
+            return Array(list.prefix(4))
+        }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].extraTexts = newValue; saveSetups() }
+    }
+
+    var extraOn: [Bool] {
+        get {
+            var list: [Bool] = gameDaySetups[setupKey]?.extraOn ?? []
+            while list.count < 4 { list.append(true) }
+            return Array(list.prefix(4))
+        }
+        set { gameDaySetups[setupKey, default: GameDaySetup()].extraOn = newValue; saveSetups() }
+    }
+
+    /// Shown only when switched on and not empty.
+    func extraActive(_ index: Int) -> Bool {
+        guard index >= 0, index < 4 else { return false }
+        return extraOn[index] && !extraTexts[index].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Text of a free line slot (.text1 ... .text4).
+    func extraText(for kind: SlotKind) -> String {
+        switch kind {
+            case .text1 : return extraTexts[0]
+            case .text2 : return extraTexts[1]
+            case .text3 : return extraTexts[2]
+            case .text4 : return extraTexts[3]
+            default     : return ""
+        }
+    }
+
+    func itemStyle(_ key: String) -> ItemStyle {
+        gameDaySetups[setupKey]?.styles?[key] ?? ItemStyle()
+    }
+
+    func setItemStyle(_ style: ItemStyle, key: String) {
+        var styles: [String: ItemStyle] = gameDaySetups[setupKey]?.styles ?? [:]
+        if style == ItemStyle() { styles[key] = nil } else { styles[key] = style }
+        gameDaySetups[setupKey, default: GameDaySetup()].styles = styles.isEmpty ? nil : styles
+        saveSetups()
+    }
+
+    /// Back to the plain Game Day design (positions, address and logo arrangement stay).
+    func resetDesign() {
+        var setup: GameDaySetup = gameDaySetups[setupKey] ?? GameDaySetup()
+        setup.styles = nil
+        setup.extraTexts = nil
+        setup.extraOn = nil
+        setup.namesMode = nil
+        setup.versusMode = nil
+        setup.versusCustom = nil
+        setup.dateText = nil
+        setup.timeText = nil
+        gameDaySetups[setupKey] = setup
+        saveSetups()
+    }
+
+    /// The most striking color of the home team's logo.
+    func homeLogoColorHex() -> String? {
+        guard let team = homeTeam, let image = LogoStore.shared.image(named: team.logoFileName) else { return nil }
+        return LogoColor.dominantHex(of: image)
+    }
+
+    /// Applies one of the ready-made designs to the Game Day post of the current home team.
+    func applyStarterLook(_ look: StarterLook) {
+        guard template.kind == .gameDay else { return }
+        let accent: String = homeLogoColorHex() ?? "#F26B21"
+        resetDesign()
+        var names = ItemStyle()
+        var date  = ItemStyle()
+        var time  = ItemStyle()
+        var addr  = ItemStyle()
+        var vs    = ItemStyle()
+        var title = ItemStyle()
+        switch look {
+            case .plates:
+                namesMode = .below
+                names.fillHex = "#111111"; names.plateHex = "#FFFFFF"; names.skew = 0.25; names.plateWide = true
+                names.uppercase = true; names.scale = 0.8
+                date.plateHex = "#111111"; date.skew = 0.2; date.uppercase = true
+                time.fillHex = "#111111"; time.plateHex = accent; time.skew = 0.2; time.uppercase = true
+                vs.fillHex = accent; vs.uppercase = true
+                addr.icon = "mappin.and.ellipse"; addr.uppercase = true; addr.tracking = 0.05
+            case .clean:
+                names.uppercase = true; names.tracking = 0.04; names.scale = 0.7
+                date.icon = "calendar"; date.uppercase = true; date.tracking = 0.05
+                time.icon = "clock"; time.uppercase = true; time.tracking = 0.05
+                addr.icon = "mappin.and.ellipse"; addr.uppercase = true; addr.tracking = 0.08
+                vs.uppercase = true; vs.rules = true
+                title.fill2Hex = accent
+            case .twoTone:
+                names.uppercase = true; names.scale = 0.7
+                date.rules = true; date.uppercase = true; date.tracking = 0.08
+                time.rules = true; time.uppercase = true; time.tracking = 0.08
+                addr.uppercase = true; addr.tracking = 0.12
+                vs.fillHex = accent; vs.pill = true
+                title.fill2Hex = accent; title.outline2 = true; title.shadow = true
+        }
+        setItemStyle(names, key: ItemKey.names)
+        setItemStyle(date,  key: ItemKey.date)
+        setItemStyle(time,  key: ItemKey.time)
+        setItemStyle(addr,  key: ItemKey.address)
+        setItemStyle(vs,    key: ItemKey.versus)
+        setItemStyle(title, key: ItemKey.title)
+    }
+
+    // MARK: - Photo look (all kinds of post)
+
+    var photoMono: Bool {
+        get { looks[template.kind.rawValue]?.photoMono ?? false }
+        set { looks[template.kind.rawValue, default: KindLook()].photoMono = newValue ? true : nil; LookStore.save(looks) }
+    }
+
+    /// Color tint over the photo (hex) and how strong it is. nil = no tint.
+    var photoTintHex: String? {
+        get { looks[template.kind.rawValue]?.photoTintHex }
+        set { looks[template.kind.rawValue, default: KindLook()].photoTintHex = newValue; LookStore.save(looks) }
+    }
+
+    var photoTintAmount: Double {
+        get { looks[template.kind.rawValue]?.photoTintAmount ?? 0.6 }
+        set { looks[template.kind.rawValue, default: KindLook()].photoTintAmount = newValue; LookStore.save(looks) }
+    }
+
+    /// Color of the built-in overlay's gradient (hex). nil = black.
+    var overlayHex: String? {
+        get { looks[template.kind.rawValue]?.overlayHex }
+        set { looks[template.kind.rawValue, default: KindLook()].overlayHex = newValue; LookStore.save(looks) }
     }
 
     /// Call after the address was edited, so it is stored for the home team.

@@ -12,7 +12,7 @@ import PhotosUI
 
 
 enum EditorTool: String, CaseIterable, Identifiable {
-    case photo, match, layout, text, output
+    case photo, match, layout, text, design, output
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
             case .match  : return "Match"
             case .layout : return "Layout"
             case .text   : return "Text"
+            case .design : return "Design"
             case .output : return "Output"
         }
     }
@@ -32,6 +33,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
             case .match  : return "sportscourt"
             case .layout : return "rectangle.3.group"
             case .text   : return "textformat"
+            case .design : return "paintpalette"
             case .output : return "gearshape"
         }
     }
@@ -92,6 +94,9 @@ struct ControlsPanel: View {
             project.movingTexts = newTool == .layout
         }
         .onChange(of: project.format) { _, _ in project.clampTransform() }
+        .onChange(of: project.template.kind) { _, newKind in
+            if newKind != .gameDay && tool == .design { tool = .photo }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -102,9 +107,14 @@ struct ControlsPanel: View {
 
     // MARK: - Tool bar
 
+    /// The Design tab only exists for the Game Day post.
+    private var visibleTools: [EditorTool] {
+        EditorTool.allCases.filter { (item: EditorTool) -> Bool in item != .design || project.template.kind == .gameDay }
+    }
+
     private var toolBar: some View {
         HStack(spacing: 0) {
-            ForEach(EditorTool.allCases) { item in
+            ForEach(visibleTools) { (item: EditorTool) in
                 Button { tool = item } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon).font(.title3)
@@ -128,6 +138,7 @@ struct ControlsPanel: View {
             case .match  : matchPanel
             case .layout : layoutPanel
             case .text   : textPanel
+            case .design : GameDayStylePanel(project: project, focused: $focused)
             case .output : outputPanel
         }
     }
@@ -162,11 +173,49 @@ struct ControlsPanel: View {
 
             caption("Drag the preview to move the photo, pinch to zoom, double-tap to reset.")
 
+            photoLook
+
             if project.template.kind == .gameDay {
                 caption(project.homeTeam == nil
                         ? "Choose the home team (Match) to save this photo for it."
                         : "The photo is saved for \(project.homeTeam!.name) and used automatically next time.")
             }
+        }
+    }
+
+    // MARK: - Photo look (black and white, tint, overlay color)
+
+    private var photoLook: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Photo look").font(.headline)
+            Toggle("Black and white", isOn: Binding(get: { project.photoMono }, set: { (on: Bool) in project.photoMono = on }))
+            Toggle("Color tint", isOn: Binding(
+                get: { project.photoTintHex != nil },
+                set: { (on: Bool) in project.photoTintHex = on ? (project.homeLogoColorHex() ?? "#1E6BFF") : nil }))
+            if project.photoTintHex != nil {
+                HStack {
+                    ColorPicker("Tint color", selection: Binding(
+                        get: { Color(hex: project.photoTintHex ?? "#1E6BFF") },
+                        set: { (color: Color) in project.photoTintHex = color.hexString }))
+                    Button("From logo") { if let hex = project.homeLogoColorHex() { project.photoTintHex = hex } }
+                        .font(.caption)
+                        .disabled(project.homeLogoColorHex() == nil)
+                }
+                HStack {
+                    Text("Strength")
+                    Slider(value: Binding(get: { project.photoTintAmount }, set: { (value: Double) in project.photoTintAmount = value }), in: 0.1...1.0)
+                }
+            }
+            Toggle("Colored overlay gradient", isOn: Binding(
+                get: { project.overlayHex != nil },
+                set: { (on: Bool) in project.overlayHex = on ? "#0A1E50" : nil }))
+            if project.overlayHex != nil {
+                ColorPicker("Overlay color", selection: Binding(
+                    get: { Color(hex: project.overlayHex ?? "#0A1E50") },
+                    set: { (color: Color) in project.overlayHex = color.hexString }))
+            }
+            caption("The look is saved for this kind of post. The overlay color applies to the built-in overlay.")
         }
     }
 

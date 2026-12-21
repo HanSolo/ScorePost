@@ -136,7 +136,11 @@ struct PhotoBrowserSheet: View {
     /// 0 = all photos, 1 = only rated photos, 2...5 = at least that many stars. Remembered.
     @AppStorage("browserMinStars") private var minStars: Int = 0
 
-    private let columns: [GridItem] = [GridItem(.adaptive(minimum: 104), spacing: 6)]
+    /// Width of a thumbnail in points (remembered). Large thumbnails are decoded at a higher resolution.
+    @AppStorage("browserThumbSize") private var thumbSize: Double = 120
+
+    private var columns: [GridItem] { [GridItem(.adaptive(minimum: CGFloat(thumbSize)), spacing: 6)] }
+    private var thumbPixels: CGFloat { thumbSize > 170 ? 1000 : 500 }
 
     private var visibleItems: [BrowserItem] {
         var list: [BrowserItem] = model.items
@@ -236,7 +240,7 @@ struct PhotoBrowserSheet: View {
                                     onPick(item.url)
                                     dismiss()
                                 } label: {
-                                    BrowserCell(item: item)
+                                    BrowserCell(item: item, pixels: thumbPixels)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -249,20 +253,27 @@ struct PhotoBrowserSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Picker("Stars", selection: $minStars) {
-                Text("All photos").tag(0)
-                Text("Only rated photos").tag(1)
-                ForEach(2..<6, id: \.self) { (stars: Int) in
-                    Text("\(stars) ★ and more").tag(stars)
+        VStack(spacing: 2) {
+            HStack(spacing: 10) {
+                Picker("Stars", selection: $minStars) {
+                    Text("All photos").tag(0)
+                    Text("Only rated photos").tag(1)
+                    ForEach(2..<6, id: \.self) { (stars: Int) in
+                        Text("\(stars) ★ and more").tag(stars)
+                    }
                 }
+                .pickerStyle(.menu)
+                Spacer()
+                if model.reading { ProgressView().controlSize(.small) }
+                Text("\(visibleItems.count) photos")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .pickerStyle(.menu)
-            Spacer()
-            if model.reading { ProgressView().controlSize(.small) }
-            Text("\(visibleItems.count) photos")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: "photo").font(.caption2).foregroundStyle(.secondary)
+                Slider(value: $thumbSize, in: 80...380)
+                Image(systemName: "photo").font(.title3).foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
@@ -292,14 +303,16 @@ struct PhotoBrowserSheet: View {
 
 private struct BrowserCell: View {
     let item: BrowserItem
+    let pixels: CGFloat
     @State private var image: UIImage?
 
     var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
+        // 3:2 like most camera photos; the whole photo is shown (portrait shots are not cropped)
+        Color.black.opacity(0.85)
+            .aspectRatio(3.0 / 2.0, contentMode: .fit)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFit()
                 } else {
                     ZStack { Rectangle().fill(.quaternary); ProgressView() }
                 }
@@ -338,8 +351,8 @@ private struct BrowserCell: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
-            .task(id: item.url) {
-                image = await ThumbnailCache.shared.image(for: item.url)
+            .task(id: "\(item.url.path)|\(Int(pixels))") {
+                image = await ThumbnailCache.shared.image(for: item.url, maxPixel: pixels)
             }
     }
 }

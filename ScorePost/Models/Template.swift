@@ -37,6 +37,25 @@ nonisolated struct NormalizedRect: Codable, Hashable {
 
 enum SlotKind: String, Codable, CaseIterable {
     case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor, sponsor2
+    /// Game day: team names under or above the logos, and four free text lines.
+    case homeName, awayName, text1, text2, text3, text4
+
+    /// Key of the ItemStyle of this text (nil for items that have none).
+    var styleKey: String? {
+        switch self {
+            case .title                 : return ItemKey.title
+            case .dateTime              : return ItemKey.date
+            case .time                  : return ItemKey.time
+            case .address               : return ItemKey.address
+            case .versus                : return ItemKey.versus
+            case .homeName, .awayName   : return ItemKey.names
+            case .text1                 : return ItemKey.extra(1)
+            case .text2                 : return ItemKey.extra(2)
+            case .text3                 : return ItemKey.extra(3)
+            case .text4                 : return ItemKey.extra(4)
+            default                     : return nil
+        }
+    }
 
     var isScore: Bool { self == .homeScore || self == .awayScore }
     var isLogo : Bool { self == .homeLogo  || self == .awayLogo  }
@@ -56,6 +75,12 @@ enum SlotKind: String, Codable, CaseIterable {
             case .awayScore: return .awayScore
             case .sponsor  : return .sponsor
             case .sponsor2 : return .sponsor2
+            case .homeName : return isGameDay && !freeLogos ? .logoGroup : .homeLogo
+            case .awayName : return isGameDay && !freeLogos ? .logoGroup : .awayLogo
+            case .text1    : return .text1
+            case .text2    : return .text2
+            case .text3    : return .text3
+            case .text4    : return .text4
         }
     }
 }
@@ -111,6 +136,10 @@ nonisolated struct LayoutOptions {
     var logosAbove   : Bool   = false
     /// Game day: show the "vs" between the logos (off for logos that are placed freely, unless the user wants it).
     var showVersus   : Bool   = true
+    /// Game day: team names under or above the logos (side by side logos only).
+    var names        : NameMode = .off
+    /// Game day: which of the four free text lines are shown.
+    var extras       : [Bool]   = [false, false, false, false]
 }
 
 
@@ -119,6 +148,8 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     case title, dateTime, address, logoGroup, sponsor
     /// Halftime/final: an optional second sponsor logo.
     case sponsor2
+    /// Game day: the four free text lines.
+    case text1, text2, text3, text4
     /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
     case homeLogo, awayLogo, homeScore, awayScore, divider
     var id: String { rawValue }
@@ -132,6 +163,10 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
             case .logoGroup : return "Logos"
             case .sponsor   : return "Sponsor"
             case .sponsor2  : return "2nd sponsor"
+            case .text1     : return "Text 1"
+            case .text2     : return "Text 2"
+            case .text3     : return "Text 3"
+            case .text4     : return "Text 4"
             case .homeLogo  : return "Home logo"
             case .awayLogo  : return "Away logo"
             case .homeScore : return "Home score"
@@ -149,6 +184,8 @@ struct SlotStyle: Codable, Hashable {
     var strokeWidth : Double  = 0.035
     /// Font size as a fraction of the slot height (text shrinks to fit the width).
     var fontScale   : Double  = 0.9
+    /// Game day: extra look of this text (plate, spacing, icon ...). nil = none.
+    var item        : ItemStyle?
     /// Score only: color of the box behind the digits. nil = no box.
     var boxHex      : String?
     /// Score only: draw the digits as an outline without fill (e.g. the losing score).
@@ -184,6 +221,8 @@ struct TemplateVariant: Codable, Hashable {
     var orientation : LayoutOrientation = .horizontal
     /// Strength of the dark gradient of the built-in overlay (0 = none, 1 = full). Only used by the generated mask.
     var dim         : Double = 1
+    /// Color of the built-in overlay's gradient (hex). nil = black.
+    var overlayHex  : String?
 
     /// Describes the slot geometry without the (random) slot ids. Used as cache key for generated masks.
     var layoutKey: String {

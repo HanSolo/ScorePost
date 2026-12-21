@@ -136,6 +136,12 @@ struct KindLook: Codable, Equatable {
     var logosAbove  : Bool?
     /// Darkness of the built-in overlay's gradient, 0...1. nil = default of the post type.
     var dim         : Double?
+    /// Photo look: black and white, and a color tint on top (hex, strength 0...1). nil = off.
+    var photoMono       : Bool?
+    var photoTintHex    : String?
+    var photoTintAmount : Double?
+    /// Color of the built-in overlay's gradient. nil = black.
+    var overlayHex      : String?
 }
 
 
@@ -174,6 +180,10 @@ struct TextStyleSettings: Codable, Equatable {
     var dateScale         : Double?
     var vsScale           : Double?
     var addressScale      : Double?
+    /// Game day date and time format. nil = 19.12.2026 and 19:30, in English.
+    var dateStyle         : String?
+    var timeStyle         : String?
+    var dateLanguage      : String?
 }
 
 

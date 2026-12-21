@@ -74,10 +74,25 @@ struct CanvasView: View {
     @ViewBuilder
     private var background: some View {
         if let photo = project.photo, let frame = project.photoFrame {
-            Image(uiImage: photo)
-                .resizable()
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: frame.minX, y: frame.minY)
+            // Photo look: black and white and/or a color tint (blend mode "color" keeps the brightness of the photo)
+            let canvas: CGSize = project.format.size
+            ZStack(alignment: .topLeading) {
+                Image(uiImage: photo)
+                    .resizable()
+                    .saturation(project.photoMono ? 0 : 1)
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+                if let hex = project.photoTintHex {
+                    Rectangle()
+                        .fill(Color(hex: hex))
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
+                        .opacity(project.photoTintAmount)
+                        .blendMode(.color)
+                }
+            }
+            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+            .compositingGroup()
         } else {
             LinearGradient(colors: [Color(hex: "#1B2A41"), Color(hex: "#0C1220")], startPoint: .top, endPoint: .bottom)
         }
@@ -116,8 +131,11 @@ private struct SlotView: View {
             case .homeScore : text("\(project.homeScore)", r)
             case .awayScore : text("\(project.awayScore)", r)
             case .title     : text(project.title, r)
-            case .dateTime  : text(PostDateFormat.date.string(from: project.date), r)
-            case .time      : text(PostDateFormat.time.string(from: project.date), r)
+            case .dateTime  : text(project.dateString, r)
+            case .time      : text(project.timeString, r)
+            case .homeName  : text(project.homeTeam?.name ?? "", r)
+            case .awayName  : text(project.awayTeam?.name ?? "", r)
+            case .text1, .text2, .text3, .text4: text(project.extraText(for: slot.kind), r)
             case .address   :
                 if slot.style.twoLines == true, let rows = AddressWrap.split(project.address) {
                     let half = CGRect(x: 0, y: 0, width: r.width, height: r.height / 2)
@@ -128,7 +146,7 @@ private struct SlotView: View {
                 } else {
                     text(project.address, r)
                 }
-            case .versus    : text("vs", r)
+            case .versus    : text(project.versusText, r)
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
             case .sponsor   : sponsorImage(project.activeSponsor)
             case .sponsor2  : sponsorImage(project.activeSponsor2)
@@ -157,9 +175,19 @@ private struct SlotView: View {
         }
     }
 
-    private func text(_ string: String, _ r: CGRect) -> AnyView {
+    private func text(_ original: String, _ r: CGRect) -> AnyView {
+        let item: ItemStyle? = slot.style.item
+        let string: String = item?.uppercase == true ? original.uppercased() : original
         let isScore  = slot.kind.isScore && scoreFontSize != nil
         let fontSize = isScore ? scoreFontSize! : r.height * slot.style.fontScale
+        if let item, item.needsStyledRendering, !isScore {
+            return AnyView(StyledText(text: string, fontName: project.fontName, fontSize: fontSize,
+                                      fill: Color(hex: slot.style.fillHex),
+                                      stroke: slot.style.strokeHex.map { Color(hex: $0) },
+                                      strokeFraction: CGFloat(slot.style.strokeWidth),
+                                      hollow: slot.style.hollow == true,
+                                      item: item, size: r.size))
+        }
         if slot.style.hollow == true {
             // Outline only. Scores keep their shared size; other texts shrink to fit the width.
             let name: String = slot.kind.isScore ? project.scoreFontName : project.fontName

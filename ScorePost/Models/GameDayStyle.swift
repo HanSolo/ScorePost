@@ -1,0 +1,153 @@
+//
+//  GameDayStyle.swift
+//  ScorePost
+//
+//  The extra design options of the Game Day post: a style per text (color, plate behind it, letter spacing,
+//  shadow, icon, lines at the sides), team names, a free "vs" text, free text lines and the date formats.
+//  All of it is stored per home team inside GameDaySetup, and all fields are optional so older saved data
+//  still decodes.
+//
+
+import Foundation
+
+
+/// How one text of the post looks. Every field is optional: nil = the default of that text.
+struct ItemStyle: Codable, Hashable {
+    /// Text color. nil = the shared text color.
+    var fillHex        : String?
+    /// Title only: color of the last word ("GAME DAY" with a gold "DAY"), and whether that word is an outline.
+    var fill2Hex       : String?
+    var outline2       : Bool?
+    /// Plate (a filled shape) behind the text. nil = none.
+    var plateHex       : String?
+    var plateBorderHex : String?
+    var plateOpacity   : Double?
+    /// Slant of the plate as a fraction of its height (0 = rectangle).
+    var skew           : Double?
+    /// Rounded ends (a pill; round for a short text such as "VS").
+    var pill           : Bool?
+    /// The plate spans the whole width of the text frame instead of hugging the text.
+    var plateWide      : Bool?
+    /// Letter spacing as a fraction of the font size.
+    var tracking       : Double?
+    var uppercase      : Bool?
+    var shadow         : Bool?
+    /// SF Symbol drawn before the text ("calendar", "clock", "mappin.and.ellipse").
+    var icon           : String?
+    /// Thin lines left and right of the text.
+    var rules          : Bool?
+    /// Own size on top of the shared sizes.
+    var scale          : Double?
+
+    /// true if the text needs the extended drawing (plain texts keep the simple, proven drawing).
+    var needsStyledRendering: Bool {
+        plateHex != nil || (tracking ?? 0) > 0.001 || shadow == true || !(icon ?? "").isEmpty
+            || rules == true || fill2Hex != nil || outline2 == true
+    }
+}
+
+
+enum NameMode: String, CaseIterable, Identifiable {
+    case off, below, above
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .off   : return "Off"
+            case .below : return "Below"
+            case .above : return "Above"
+        }
+    }
+}
+
+
+enum VersusMode: String, CaseIterable, Identifiable {
+    case vs, at, symbol, custom
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .vs     : return "VS"
+            case .at     : return "AT"
+            case .symbol : return "@"
+            case .custom : return "Custom"
+        }
+    }
+}
+
+
+enum PostDateStyle: String, CaseIterable, Identifiable {
+    case numeric, short, usNumeric, usShort, dayFirstSlash, iso, long, longDayFirst, weekdayLong, weekdayShort
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .numeric      : return "19.12.2026"
+            case .short        : return "19.12."
+            case .usNumeric    : return "12/19/2026"
+            case .usShort      : return "12/19"
+            case .dayFirstSlash: return "19/12/2026"
+            case .iso          : return "2026-12-19"
+            case .long         : return "December 19"
+            case .longDayFirst : return "19 December"
+            case .weekdayLong  : return "Saturday, December 19"
+            case .weekdayShort : return "Sat, Dec 19"
+        }
+    }
+}
+
+
+enum PostTimeStyle: String, CaseIterable, Identifiable {
+    case h24, h12
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .h24    : return "19:30"
+            case .h12    : return "7:30 PM"
+        }
+    }
+}
+
+
+/// Ready-made designs for the Game Day post. They only set the options of the Game Day tab, so everything
+/// can be changed afterwards.
+enum StarterLook: String, CaseIterable, Identifiable {
+    case plates, clean, twoTone
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .plates  : return "Plates"
+            case .clean   : return "Clean"
+            case .twoTone : return "Two-tone"
+        }
+    }
+    var detail: String {
+        switch self {
+            case .plates  : return "Team names and times on slanted plates"
+            case .clean   : return "Icons, spaced capitals, thin lines"
+            case .twoTone : return "Outlined title word, accent color"
+        }
+    }
+}
+
+
+/// The keys of the texts that have an ItemStyle.
+enum ItemKey {
+    static let title   = "title"
+    static let date    = "date"
+    static let time    = "time"
+    static let address = "address"
+    static let versus  = "versus"
+    static let names   = "names"
+    static func extra(_ index: Int) -> String { "text\(index)" }
+
+    /// Name shown in the style picker.
+    static func label(_ key: String) -> String {
+        switch key {
+            case title   : return "Title"
+            case date    : return "Date"
+            case time    : return "Time"
+            case address : return "Address"
+            case versus  : return "\"vs\""
+            case names   : return "Team names"
+            default      : return "Text " + key.replacingOccurrences(of: "text", with: "")
+        }
+    }
+}

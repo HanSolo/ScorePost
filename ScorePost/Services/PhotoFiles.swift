@@ -239,11 +239,11 @@ nonisolated final class ThumbnailCache: @unchecked Sendable {
     init() {
         queue.maxConcurrentOperationCount = 2
         queue.qualityOfService = .userInitiated
-        cache.countLimit = 400
+        cache.countLimit = 250
     }
 
-    func image(for url: URL) async -> UIImage? {
-        let path: String = url.path
+    func image(for url: URL, maxPixel: CGFloat) async -> UIImage? {
+        let path: String = url.path + "|" + String(Int(maxPixel))
         if let hit = cache.object(forKey: path as NSString) { return hit }
         let flag = CancelFlag()
         return await withTaskCancellationHandler {
@@ -251,7 +251,7 @@ nonisolated final class ThumbnailCache: @unchecked Sendable {
                 queue.addOperation {
                     if flag.isCancelled { continuation.resume(returning: nil); return }
                     var result: UIImage?
-                    if let cg = PhotoFiles.thumbnail(url: url, maxPixel: 480) {
+                    if let cg = PhotoFiles.thumbnail(url: url, maxPixel: maxPixel) {
                         let image = UIImage(cgImage: cg)
                         self.cache.setObject(image, forKey: path as NSString)
                         result = image

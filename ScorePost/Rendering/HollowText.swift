@@ -15,10 +15,13 @@ struct GlyphOutline: Shape {
     let text     : String
     let fontName : String
     let fontSize : CGFloat
+    /// Extra space between the letters in points.
+    var tracking : CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
         let font: UIFont = ScoreFontFitter.uiFont(fontName, size: fontSize)
-        let line: CTLine = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .kern: tracking]
+        let line: CTLine = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
 
         var ascent : CGFloat = 0
         var descent: CGFloat = 0
@@ -29,8 +32,8 @@ struct GlyphOutline: Shape {
         let glyphs = CGMutablePath()
         let runs: [CTRun] = (CTLineGetGlyphRuns(line) as? [CTRun]) ?? []
         for run in runs {
-            let attributes = CTRunGetAttributes(run) as NSDictionary
-            guard let runFontValue = attributes[kCTFontAttributeName] else { continue }
+            let runAttributes = CTRunGetAttributes(run) as NSDictionary
+            guard let runFontValue = runAttributes[kCTFontAttributeName] else { continue }
             let runFont = runFontValue as! CTFont
             let count   = CTRunGetGlyphCount(run)
             var ids       = [CGGlyph](repeating: 0, count: count)
@@ -59,9 +62,10 @@ struct HollowText: View {
     let fontSize : CGFloat
     let color    : Color
     let size     : CGSize
+    var tracking : CGFloat = 0
 
     var body: some View {
-        GlyphOutline(text: text, fontName: fontName, fontSize: fontSize)
+        GlyphOutline(text: text, fontName: fontName, fontSize: fontSize, tracking: tracking)
             .stroke(color, style: StrokeStyle(lineWidth: max(1.5, fontSize * 0.045), lineJoin: .round))
             .frame(width: size.width, height: size.height)
     }

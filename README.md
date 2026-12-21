@@ -28,7 +28,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - **Formats:** 4:5, 3:4, 1:1, 1.91:1, 16:9 (1200 x 675, for X), 9:16 (1080 px wide export, 1200 px for 16:9, PNG or JPEG).
 - **Photos from Files and camera folders:** "From Files or camera folder..." in the Photo tool opens a browser
   (`PhotoBrowserSheet`). The chosen folder is remembered with a bookmark (`FolderAccess`); photos come as a grid, newest
-  first, with capture time, RAW badge and the in-camera star rating, filter "All / Only rated / 2-5 stars and more" (remembered); a note appears when no file in the folder has a rating, optional hiding of the JPEG
+  first, with capture time, RAW badge and the in-camera star rating, filter "All / Only rated / 2-5 stars and more" (remembered), thumbnail size slider (remembered; above about 170 pt the thumbnails are decoded at 1000 px instead of 500), 3:2 cells showing the whole photo; a note appears when no file in the folder has a rating, optional hiding of the JPEG
   next to a RAW. A single file can be picked too. RAW (ARW, CR2/CR3, NEF, RAF, RW2, DNG ...) is decoded by Core Image
   (`CIRAWFilter`, scaled while decoding); which camera models work depends on the iOS version. Stars are read from
   `xmp:Rating` in the first 192 KB of the file (Nikon Z9 NEF verified); Sony keeps it in the MakerNote (tag 0x2002, `sonyRating`, checked with an ILCE-7 ARW
@@ -112,11 +112,20 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - Teams, overlays, sponsors and leagues keep their ids, so the stored layouts still point at the right items. Files get new
   names on the receiving device. Photos, scores and the grid setting are not included.
 - Two devices that were set up separately have different ids for "the same" league, team, overlay or sponsor. On import such
-  items are matched by name (teams by name and city within the league). With "Overwrite" the device adopts the imported id
+  items are matched by name (teams by name and city within the league). Overlays are the same when name, format and orientation match, sponsors by name; an item that is already there (also twice, on the device or in the package) is never added again. With "Overwrite" the device adopts the imported id
   (the halftime/final photos and Game Day photos follow); with "Keep mine" the item is left alone and nothing is duplicated.
 - Format: `SPK1`, 8 byte manifest length, JSON manifest, then the files back to back (`TransferPackage.swift`); the
   logic is in `TransferService.swift`. To open a package straight from Files or AirDrop, the target needs the exported type
   `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).
+
+**Game Day design** (tab "Design", only for the Game Day post; saved per home team)
+- Four free text lines (header, subtitle under the title, extra line under the address, footer), each with a switch; empty lines are not shown. They move like every other text.
+- Team names next to the logos (below or above, side-by-side logos only), separator "VS", "AT", "@" or an own text.
+- Date and time: formats (19.12.2026, 12/19/2026, 19/12/2026, 2026-12-19, short forms, "December 19", "19 December", with weekday), 12 or 24 hour clock (English only), or an own text such as "TONIGHT".
+- Style per text (title, date, time, address, separator, team names, extra lines): own color, capitals, letter spacing, shadow, size, icon (calendar, clock, pin, ball), thin lines left and right, and a plate behind the text (color, "From logo", border, opacity, slant, rounded ends, full width). The title can show its last word in a second color or as an outline.
+- Three starter looks (Plates, Clean, Two-tone) set these options in one tap and use the dominant color of the home logo (`LogoColor.swift`). Everything can be changed afterwards; "Back to plain design" removes it all.
+- Styled texts are drawn by `StyledText.swift`; texts without any of these options use the old drawing path unchanged. A two-row address ignores the plate and icon options.
+- Photo look (Photo tab, every kind of post, saved per kind): black and white, color tint with strength, colored overlay gradient (built-in overlay).
 
 **Library**
 - Teams, Sponsors, Overlays, Built-in fonts and My fonts; each section collapses with a tap on its header, the state is remembered.

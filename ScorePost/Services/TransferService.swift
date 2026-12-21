@@ -321,17 +321,30 @@ enum TransferService {
             for mask in existing { byID[mask.id] = mask }
             let importedMaskIDs: Set<UUID> = Set(manifest.overlays.map { $0.id })
             var claimedMasks: Set<UUID> = []
+            var handledMasks: Set<String> = []
+            func maskKey(_ name: String, _ format: String, _ orientation: String) -> String {
+                normalized(name) + "|" + format + "|" + orientation
+            }
             for item in manifest.overlays {
                 guard let data = blob(item.file), item.box.count == 4, UIImage(data: data) != nil else { failed += 1; continue }
                 let box: NormalizedRect = NormalizedRect(x: item.box[0], y: item.box[1], width: item.box[2], height: item.box[3])
+                let wantedKey: String = maskKey(item.name, item.format, item.orientation)
                 var known: MaskItem? = byID[item.id]
                 if known == nil {
-                    let wanted: String = normalized(item.name)
-                    for candidate in existing where !importedMaskIDs.contains(candidate.id) && !claimedMasks.contains(candidate.id) {
-                        if normalized(candidate.name) == wanted { known = candidate; break }
+                    // Same name, format and orientation: the same overlay, never added a second time (also not when
+                    // the package or this device already holds it twice)
+                    if handledMasks.contains(wantedKey) { skipped += 1; continue }
+                    var duplicate: Bool = false
+                    for candidate in existing where !claimedMasks.contains(candidate.id) {
+                        if maskKey(candidate.name, candidate.formatRaw, candidate.orientationRaw) == wantedKey {
+                            if importedMaskIDs.contains(candidate.id) { duplicate = true } else { known = candidate }
+                            break
+                        }
                     }
+                    if duplicate { handledMasks.insert(wantedKey); skipped += 1; continue }
                     if let known { claimedMasks.insert(known.id) }
                 }
+                handledMasks.insert(wantedKey)
                 if let mask = known {
                     guard overwrite else { skipped += 1; continue }
                     mask.id = item.id
@@ -364,15 +377,24 @@ enum TransferService {
             for sponsor in existing { byID[sponsor.id] = sponsor }
             let importedSponsorIDs: Set<UUID> = Set(manifest.sponsors.map { $0.id })
             var claimedSponsors: Set<UUID> = []
+            var handledSponsors: Set<String> = []
             for item in manifest.sponsors {
+                let wanted: String = normalized(item.name)
                 var known: Sponsor? = byID[item.id]
                 if known == nil {
-                    let wanted: String = normalized(item.name)
-                    for candidate in existing where !importedSponsorIDs.contains(candidate.id) && !claimedSponsors.contains(candidate.id) {
-                        if normalized(candidate.name) == wanted { known = candidate; break }
+                    // Same name: the same sponsor, never added a second time
+                    if handledSponsors.contains(wanted) { skipped += 1; continue }
+                    var duplicate: Bool = false
+                    for candidate in existing where !claimedSponsors.contains(candidate.id) {
+                        if normalized(candidate.name) == wanted {
+                            if importedSponsorIDs.contains(candidate.id) { duplicate = true } else { known = candidate }
+                            break
+                        }
                     }
+                    if duplicate { handledSponsors.insert(wanted); skipped += 1; continue }
                     if let known { claimedSponsors.insert(known.id) }
                 }
+                handledSponsors.insert(wanted)
                 if let sponsor = known {
                     guard overwrite else { skipped += 1; continue }
                     sponsor.id = item.id

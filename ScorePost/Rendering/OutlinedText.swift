@@ -19,6 +19,8 @@ struct OutlinedText: View {
     let size        : CGSize
     /// true: text may shrink to fit the width. false: `fontSize` is used exactly as given.
     var shrinkToFit : Bool = true
+    /// Extra space between the letters in points.
+    var tracking    : CGFloat = 0
 
     private let copies = 16
 
@@ -43,6 +45,7 @@ struct OutlinedText: View {
         if shrinkToFit {
             Text(text)
                 .font(.scorePost(fontName, size: fontSize))
+                .tracking(tracking)
                 .lineLimit(1)
                 .minimumScaleFactor(0.2)
                 .frame(width: size.width, height: size.height)
@@ -50,6 +53,7 @@ struct OutlinedText: View {
             // Exact font size (used for the scores, which share one size): never shrink or truncate.
             Text(text)
                 .font(.scorePost(fontName, size: fontSize))
+                .tracking(tracking)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(width: size.width, height: size.height)

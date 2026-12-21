@@ -44,6 +44,17 @@ struct GameDaySetup: Codable, Equatable {
     /// Free logos: show the "vs". nil = hidden.
     var freeVersus    : Bool?
     var address       : String                = ""
+    /// Extra design options (see GameDayStyle.swift), all optional.
+    var styles        : [String: ItemStyle]?
+    /// The four free text lines and which of them are shown.
+    var extraTexts    : [String]?
+    var extraOn       : [Bool]?
+    var namesMode     : String?
+    var versusMode    : String?
+    var versusCustom  : String?
+    /// Replaces the formatted date / time when not empty ("TONIGHT").
+    var dateText      : String?
+    var timeText      : String?
     /// Key "<format>|<target>".
     var offsets       : [String: SlotOffset]  = [:]
 }
