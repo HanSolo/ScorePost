@@ -12,8 +12,10 @@ import CoreGraphics
 
 nonisolated struct PhotoTransform: Codable, Equatable {
     static let maxScale: CGFloat = 8
+    /// Below 1 the photo is smaller than the canvas (zoomed out); a blurred copy fills the rest.
+    static let minScale: CGFloat = 0.25
 
-    /// 1 = photo exactly fills the canvas (aspect fill), larger = zoomed in.
+    /// 1 = photo exactly fills the canvas (aspect fill), larger = zoomed in, smaller = zoomed out.
     var scale  : CGFloat = 1
     /// Point of the photo (0...1 in both axes) that sits in the center of the canvas.
     var center : CGPoint = CGPoint(x: 0.5, y: 0.5)
@@ -21,20 +23,26 @@ nonisolated struct PhotoTransform: Codable, Equatable {
     /// Size of the photo as drawn on the canvas, in canvas pixels.
     func displaySize(photoSize: CGSize, canvas: CGSize) -> CGSize {
         let fill = max(canvas.width / photoSize.width, canvas.height / photoSize.height)
-        let s    = fill * min(max(scale, 1), Self.maxScale)
+        let s    = fill * min(max(scale, Self.minScale), Self.maxScale)
         return CGSize(width: photoSize.width * s, height: photoSize.height * s)
     }
 
-    /// Limits scale and center so the photo always covers the whole canvas.
+    /// Limits scale and center: a photo that is bigger than the canvas always covers it, a smaller one
+    /// stays completely inside it.
     func clamped(photoSize: CGSize, canvas: CGSize) -> PhotoTransform {
         var t   = self
-        t.scale = min(max(scale, 1), Self.maxScale)
+        t.scale = min(max(scale, Self.minScale), Self.maxScale)
         let size = t.displaySize(photoSize: photoSize, canvas: canvas)
-        let hx   = canvas.width  / 2 / size.width     // <= 0.5 because size >= canvas
+        let hx   = canvas.width  / 2 / size.width     // <= 0.5 if the photo is wider than the canvas
         let hy   = canvas.height / 2 / size.height
-        t.center = CGPoint(x: min(max(center.x, hx), 1 - hx),
-                           y: min(max(center.y, hy), 1 - hy))
+        t.center = CGPoint(x: Self.limit(center.x, hx), y: Self.limit(center.y, hy))
         return t
+    }
+
+    /// `half` is half the canvas as a fraction of the photo: <= 0.5 covers, > 0.5 stays inside.
+    private static func limit(_ value: CGFloat, _ half: CGFloat) -> CGFloat {
+        if half <= 0.5 { return min(max(value, half), 1 - half) }
+        return min(max(value, 1 - half), half)
     }
 
     /// Where the photo is drawn on the canvas (canvas pixels, origin top-left).

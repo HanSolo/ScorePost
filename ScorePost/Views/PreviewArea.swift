@@ -184,7 +184,7 @@ struct PreviewArea: View {
                 // Zoom, keeping the point under the pinch fixed
                 var t        = base
                 t.scale      = base.scale * (value.second?.magnification ?? 1)
-                t.scale      = min(max(t.scale, 1), PhotoTransform.maxScale)
+                t.scale      = min(max(t.scale, PhotoTransform.minScale), PhotoTransform.maxScale)
                 let d0       = base.displaySize(photoSize: photo.size, canvas: canvas)
                 let d1       = t.displaySize(photoSize: photo.size, canvas: canvas)
                 let anchor   = value.second?.startAnchor ?? .center

@@ -206,7 +206,7 @@ struct ControlsPanel: View {
                 Label("From Files or camera folder…", systemImage: "folder")
             }
 
-            caption("Drag the preview to move the photo, pinch to zoom, double-tap to reset.")
+            caption("Drag the preview to move the photo, pinch to zoom in or out, double-tap to reset.")
 
             if designMode { photoLook }
 

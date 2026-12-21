@@ -135,6 +135,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - A short tour (`IntroView.swift`) is shown once on the first start and can be opened again in Library > About > Help.
 - Three starter looks (Plates, Clean, Two-tone) set these options in one tap and use the dominant color of the home logo (`LogoColor.swift`). Everything can be changed afterwards; "Back to plain design" removes it all.
 - Styled texts are drawn by `StyledText.swift`; texts without any of these options use the old drawing path unchanged. A two-row address ignores the plate and icon options.
+- Zoom out: the photo can be made smaller than the canvas (down to 25 percent), for overlays that leave little room. The rest of the canvas is filled with a blurred, darkened copy of the photo. Pinch to zoom out or in, double-tap resets.
 - Photo look (Photo tab, every kind of post, saved per kind): black and white, color tint with strength, colored overlay gradient (built-in overlay).
 
 **Library**

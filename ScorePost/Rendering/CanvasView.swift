@@ -103,7 +103,21 @@ struct CanvasView: View {
         if let photo = project.photo, let frame = project.photoFrame {
             // Photo look: black and white and/or a color tint (blend mode "color" keeps the brightness of the photo)
             let canvas: CGSize = project.format.size
+            // Zoomed out: the photo does not cover the canvas, a blurred, darkened copy fills the rest
+            let covers: Bool = frame.minX <= 0.5 && frame.minY <= 0.5
+                            && frame.maxX >= canvas.width - 0.5 && frame.maxY >= canvas.height - 0.5
             ZStack(alignment: .topLeading) {
+                if !covers {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .scaleEffect(1.2)
+                        .saturation(project.photoMono ? 0 : 1)
+                        .frame(width: canvas.width, height: canvas.height)
+                        .blur(radius: 60)
+                        .overlay(Color.black.opacity(0.35))
+                        .clipped()
+                }
                 Image(uiImage: photo)
                     .resizable()
                     .saturation(project.photoMono ? 0 : 1)
@@ -112,8 +126,7 @@ struct CanvasView: View {
                 if let hex = project.photoTintHex {
                     Rectangle()
                         .fill(Color(hex: hex))
-                        .frame(width: frame.width, height: frame.height)
-                        .offset(x: frame.minX, y: frame.minY)
+                        .frame(width: canvas.width, height: canvas.height)
                         .opacity(project.photoTintAmount)
                         .blendMode(.color)
                 }
