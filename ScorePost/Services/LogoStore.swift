@@ -34,6 +34,13 @@ final class LogoStore: @unchecked Sendable {
         return name
     }
 
+    /// Stores PNG data under a given file name (own icons: the name comes from the icon's id).
+    func save(pngData: Data, as fileName: String) throws -> String {
+        try pngData.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+        cache.removeObject(forKey: fileName as NSString)
+        return fileName
+    }
+
     func delete(_ fileName: String) {
         guard !fileName.isEmpty else { return }
         cache.removeObject(forKey: fileName as NSString)

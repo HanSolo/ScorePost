@@ -48,6 +48,11 @@ struct EditorView: View {
     @State private var saving       = false
     @State private var message      : String?
     @AppStorage("exportAsJPEG") private var exportAsJPEG = false
+    /// false: "Quick" (photo, teams, score, save). true: "Design" (all tools).
+    @AppStorage("ScorePost.designMode") private var designMode = false
+    /// The tour for new users: shown once.
+    @AppStorage("ScorePost.introSeen") private var introSeen = false
+    @State private var showIntro = false
 
     /// Only the teams of the active league.
     private var teams: [Team] { allTeams.filter { $0.leagueID?.uuidString == activeLeague } }
@@ -84,6 +89,7 @@ struct EditorView: View {
                 PreviewArea(project: project, showSafeZone: showSafeZone)
                     .id(project.leagueID)          // a league switch rebuilds the preview from scratch
                     .padding(.horizontal, 8)
+                    .sheet(isPresented: $showIntro, onDismiss: { introSeen = true }) { IntroView() }
 
                 if project.textEditing {
                     SelectionBar(project: project)
@@ -99,12 +105,21 @@ struct EditorView: View {
                               pickMask: { sheet = .mask },
                               pickSponsor: { sheet = .sponsor },
                               pickSponsor2: { sheet = .sponsor2 },
-                              pickFile: { sheet = .files })
+                              pickFile: { sheet = .files },
+                              designMode: designMode)
                 .id(project.leagueID)
             }
             .navigationTitle("ScorePost")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Mode", selection: $designMode) {
+                        Text("Quick").tag(false)
+                        Text("Design").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     LeagueSwitcher { switchLeague(to: $0) }
                 }
@@ -137,6 +152,7 @@ struct EditorView: View {
             }
             // Overlays can be renamed, resized or deleted in the Library: pick up the changes.
             .onAppear {
+                if !introSeen { showIntro = true }
                 syncLeague()
                 project.refreshSponsors(sponsors)
                 project.refreshMasks(masks)

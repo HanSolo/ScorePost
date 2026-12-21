@@ -115,6 +115,17 @@ enum TransferService {
             }
         }
 
+        if options.sponsors {
+            // Own icons travel with the sponsor logos (Game Day texts refer to them by id)
+            let icons: [IconItem] = (try? context.fetch(FetchDescriptor<IconItem>(sortBy: [SortDescriptor(\IconItem.name)]))) ?? []
+            var list: [TransferIcon] = []
+            for icon in icons {
+                guard let index = addBlob(LogoStore.shared.data(named: icon.fileName)) else { continue }
+                list.append(TransferIcon(id: icon.id, name: icon.name, file: index))
+            }
+            if !list.isEmpty { manifest.icons = list }
+        }
+
         if options.fonts {
             for font in FontManager.shared.fonts {
                 guard let data = FontManager.shared.fontData(for: font), let index = addBlob(data) else { continue }
@@ -411,6 +422,42 @@ enum TransferService {
                     added += 1
                 } else {
                     failed += 1
+                }
+            }
+        }
+
+        if let importedIcons = manifest.icons, !importedIcons.isEmpty {
+            let existing: [IconItem] = (try? context.fetch(FetchDescriptor<IconItem>())) ?? []
+            var byID: [UUID: IconItem] = [:]
+            for icon in existing { byID[icon.id] = icon }
+            for item in importedIcons {
+                guard let data = blob(item.file), UIImage(data: data) != nil else { failed += 1; continue }
+                if let known = byID[item.id] {
+                    // The same icon (same id): replaced only on "Overwrite"
+                    guard overwrite else { skipped += 1; continue }
+                    known.name = item.name
+                    _ = try? LogoStore.shared.save(pngData: data, as: known.fileName)
+                    updated += 1
+                } else if let sameName = existing.first(where: { normalized($0.name) == normalized(item.name) && $0.id != item.id }) {
+                    // Same name under another id: the same icon, never added a second time. On "Overwrite" the device
+                    // adopts the imported id, so the styles of the package find the icon.
+                    guard overwrite else { skipped += 1; continue }
+                    LogoStore.shared.delete(sameName.fileName)
+                    byID[sameName.id] = nil
+                    sameName.id = item.id
+                    byID[item.id] = sameName
+                    _ = try? LogoStore.shared.save(pngData: data, as: sameName.fileName)
+                    updated += 1
+                } else {
+                    let icon: IconItem = IconItem(name: item.name)
+                    icon.id = item.id
+                    if (try? LogoStore.shared.save(pngData: data, as: icon.fileName)) != nil {
+                        context.insert(icon)
+                        byID[icon.id] = icon
+                        added += 1
+                    } else {
+                        failed += 1
+                    }
                 }
             }
         }

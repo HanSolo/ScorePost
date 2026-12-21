@@ -15,33 +15,46 @@ struct GameDayStylePanel: View {
 
     @State private var selectedKey: String = ItemKey.title
 
-    private struct IconChoice: Identifiable {
-        let name   : String
-        let symbol : String
-        var id: String { symbol }
-    }
+    @State private var showIconPicker: Bool = false
 
-    private let icons: [IconChoice] = [IconChoice(name: "None", symbol: ""), IconChoice(name: "Calendar", symbol: "calendar"),
-                                       IconChoice(name: "Clock", symbol: "clock"),
-                                       IconChoice(name: "Pin", symbol: "mappin.and.ellipse"),
-                                       IconChoice(name: "Ball", symbol: "basketball.fill")]
+    @AppStorage("ScorePost.design.open.starter") private var openStarter: Bool = true
+    @AppStorage("ScorePost.design.open.texts")   private var openTexts  : Bool = false
+    @AppStorage("ScorePost.design.open.date")    private var openDate   : Bool = false
+    @AppStorage("ScorePost.design.open.style")   private var openStyle  : Bool = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            startLooks
-            Divider()
-            textLines
-            Divider()
-            teamsAndSeparator
-            Divider()
-            dateAndTime
-            Divider()
-            itemEditor
-            Divider()
+        VStack(alignment: .leading, spacing: 12) {
+            caption("Tap a text in the preview to style it, drag it to move it.")
+            section("Starter looks", $openStarter) { startLooks }
+            section("Texts and teams", $openTexts) {
+                VStack(alignment: .leading, spacing: 14) {
+                    textLines
+                    teamsAndSeparator
+                }
+            }
+            section("Date and time", $openDate) { dateAndTime }
+            section("Style of the selected text", $openStyle) { itemEditor }
             Button("Back to plain design", systemImage: "arrow.counterclockwise", role: .destructive) {
                 project.resetDesign()
             }
             .font(.callout)
+        }
+        // A tap on a text in the preview selects it for styling
+        .onChange(of: project.selectedTarget) { _, newTarget in
+            if let newTarget, let key = ItemKey.key(for: newTarget) {
+                selectedKey = key
+                openStyle   = true
+            }
+        }
+    }
+
+    private func section<Content: View>(_ title: String, _ open: Binding<Bool>,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        let inner: Content = content()
+        return DisclosureGroup(isExpanded: open) {
+            inner.padding(.top, 6)
+        } label: {
+            Text(title).font(.headline)
         }
     }
 
@@ -49,7 +62,6 @@ struct GameDayStylePanel: View {
 
     private var startLooks: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Starter looks").font(.headline)
             HStack(spacing: 8) {
                 ForEach(StarterLook.allCases) { (look: StarterLook) in
                     Button { project.applyStarterLook(look) } label: {
@@ -73,7 +85,6 @@ struct GameDayStylePanel: View {
 
     private var textLines: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Extra text lines").font(.headline)
             ForEach(0..<4, id: \.self) { (index: Int) in
                 HStack(spacing: 8) {
                     Toggle("", isOn: onBinding(index)).labelsHidden()
@@ -118,7 +129,6 @@ struct GameDayStylePanel: View {
 
     private var teamsAndSeparator: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Teams").font(.headline)
             Picker("Team names", selection: Binding(get: { project.namesMode }, set: { (value: NameMode) in project.namesMode = value })) {
                 ForEach(NameMode.allCases) { (mode: NameMode) in Text(mode.title).tag(mode) }
             }
@@ -142,7 +152,6 @@ struct GameDayStylePanel: View {
 
     private var dateAndTime: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Date and time").font(.headline)
             HStack {
                 Text("Date")
                 Spacer()
@@ -199,7 +208,6 @@ struct GameDayStylePanel: View {
     private var itemEditor: some View {
         let key: String = selectedKey
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Text style").font(.headline)
             Picker("Text", selection: $selectedKey) {
                 ForEach(keys, id: \.self) { (k: String) in Text(ItemKey.label(k)).tag(k) }
             }
@@ -223,10 +231,33 @@ struct GameDayStylePanel: View {
                 Slider(value: number(key, \.tracking, default: 0.0), in: 0...0.3)
             }
 
-            Picker("Icon", selection: iconBinding(key)) {
-                ForEach(icons) { (entry: IconChoice) in Text(entry.name).tag(entry.symbol) }
+            Button { showIconPicker = true } label: {
+                HStack {
+                    Text("Icon")
+                    Spacer()
+                    iconPreview(project.itemStyle(key).icon ?? "", keepsColors: project.itemStyle(key).iconOriginal == true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
             }
-            .pickerStyle(.segmented)
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showIconPicker) {
+                IconPickerSheet(current: project.itemStyle(key).icon ?? "",
+                                keepsColors: project.itemStyle(key).iconOriginal == true,
+                                onPick: { (value: String) in
+                                    update(key) { (item: inout ItemStyle) in item.icon = value.isEmpty ? nil : value }
+                                },
+                                onKeepsColors: { (on: Bool) in
+                                    update(key) { (item: inout ItemStyle) in item.iconOriginal = on ? true : nil }
+                                })
+            }
+            if !(project.itemStyle(key).icon ?? "").isEmpty {
+                Picker("Icon position", selection: flag(key, \.iconAfter)) {
+                    Text("Before the text").tag(false)
+                    Text("After the text").tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
 
             plateEditor(key)
 
@@ -324,9 +355,21 @@ struct GameDayStylePanel: View {
                 set: { (color: Color) in update(key) { (item: inout ItemStyle) in item[keyPath: keyPath] = color.hexString } })
     }
 
-    private func iconBinding(_ key: String) -> Binding<String> {
-        Binding(get: { project.itemStyle(key).icon ?? "" },
-                set: { (symbol: String) in update(key) { (item: inout ItemStyle) in item.icon = symbol.isEmpty ? nil : symbol } })
+    /// Small preview of the chosen icon in the row.
+    @ViewBuilder
+    private func iconPreview(_ value: String, keepsColors: Bool) -> some View {
+        if value.isEmpty {
+            Text("None").foregroundStyle(.secondary)
+        } else if let id = IconItem.id(fromReference: value) {
+            if let image = LogoStore.shared.image(named: IconItem.fileName(for: id)) {
+                Image(uiImage: keepsColors ? image : image.withRenderingMode(.alwaysTemplate))
+                    .resizable().scaledToFit().frame(width: 26, height: 26)
+            } else {
+                Text("Missing").foregroundStyle(.secondary)
+            }
+        } else {
+            Image(systemName: value).font(.title3)
+        }
     }
 
     private func caption(_ text: String) -> some View {

@@ -34,6 +34,10 @@ struct ItemStyle: Codable, Hashable {
     var shadow         : Bool?
     /// SF Symbol drawn before the text ("calendar", "clock", "mappin.and.ellipse").
     var icon           : String?
+    /// Own icons only: keep the colors of the image instead of taking the text color.
+    var iconOriginal   : Bool?
+    /// The icon stands behind the text instead of in front of it.
+    var iconAfter      : Bool?
     /// Thin lines left and right of the text.
     var rules          : Bool?
     /// Own size on top of the shared sizes.
@@ -138,6 +142,21 @@ enum ItemKey {
     static let names   = "names"
     static func extra(_ index: Int) -> String { "text\(index)" }
 
+    /// The style key of an item the user tapped in the preview (nil: that item has no text style).
+    static func key(for target: MoveTarget) -> String? {
+        switch target {
+            case .title    : return title
+            case .dateTime : return date
+            case .time     : return time
+            case .address  : return address
+            case .text1    : return extra(1)
+            case .text2    : return extra(2)
+            case .text3    : return extra(3)
+            case .text4    : return extra(4)
+            default        : return nil
+        }
+    }
+
     /// Name shown in the style picker.
     static func label(_ key: String) -> String {
         switch key {
@@ -147,7 +166,11 @@ enum ItemKey {
             case address : return "Address"
             case versus  : return "\"vs\""
             case names   : return "Team names"
-            default      : return "Text " + key.replacingOccurrences(of: "text", with: "")
+            case extra(1) : return "Header"
+            case extra(2) : return "Subtitle"
+            case extra(3) : return "Extra line"
+            case extra(4) : return "Footer"
+            default      : return key
         }
     }
 }

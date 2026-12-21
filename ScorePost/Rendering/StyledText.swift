@@ -116,16 +116,18 @@ struct StyledText: View {
                         .frame(width: plateW, height: plateH)
                 }
                 HStack(spacing: 0) {
-                    if hasIcon {
-                        Image(systemName: iconName)
-                            .font(.system(size: fs * 0.9, weight: .bold))
-                            .foregroundStyle(fill)
+                    if hasIcon && item.iconAfter != true {
+                        iconView(iconName, fontSize: fs)
                             .frame(width: iconW * factor, height: plateH)
                     }
                     HStack(spacing: spaceW * factor) {
                         ForEach(0..<list.count, id: \.self) { (index: Int) in
                             pieceView(list[index], width: widths[index] * factor, fontSize: fs, tracking: tracking, height: plateH)
                         }
+                    }
+                    if hasIcon && item.iconAfter == true {
+                        iconView(iconName, fontSize: fs)
+                            .frame(width: iconW * factor, height: plateH)
                     }
                 }
             }
@@ -135,6 +137,28 @@ struct StyledText: View {
             if rules { ruleLine(fs) }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// An SF Symbol, or an own icon ("icon:<id>"), which takes the text color unless it keeps its own colors.
+    @ViewBuilder
+    private func iconView(_ name: String, fontSize fs: CGFloat) -> some View {
+        if let id = IconItem.id(fromReference: name) {
+            if let image = LogoStore.shared.image(named: IconItem.fileName(for: id)) {
+                if item.iconOriginal == true {
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: fs * 0.9, height: fs * 0.9)
+                } else {
+                    Image(uiImage: image.withRenderingMode(.alwaysTemplate)).resizable().scaledToFit()
+                        .foregroundStyle(fill)
+                        .frame(width: fs * 0.9, height: fs * 0.9)
+                }
+            } else {
+                Color.clear.frame(width: fs * 0.9, height: fs * 0.9)
+            }
+        } else {
+            Image(systemName: name)
+                .font(.system(size: fs * 0.9, weight: .bold))
+                .foregroundStyle(fill)
+        }
     }
 
     private func ruleLine(_ fs: CGFloat) -> some View {

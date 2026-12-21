@@ -49,7 +49,7 @@ struct ExportSheet: View {
 
                 Section {
                     Toggle("Overlays", isOn: $overlays)
-                    Toggle("Sponsor logos", isOn: $sponsors)
+                    Toggle("Sponsor logos and icons", isOn: $sponsors)
                     Toggle("My fonts", isOn: $fonts)
                 } header: {
                     Text("Library")
@@ -121,6 +121,9 @@ struct ImportSheet: View {
                     }
                     if !preview.manifest.sponsors.isEmpty {
                         LabeledContent("Sponsor logos", value: "\(preview.manifest.sponsors.count)")
+                    }
+                    if let icons = preview.manifest.icons, !icons.isEmpty {
+                        LabeledContent("Icons", value: "\(icons.count)")
                     }
                     if !preview.manifest.fonts.isEmpty {
                         LabeledContent("Fonts", value: "\(preview.manifest.fonts.count)")

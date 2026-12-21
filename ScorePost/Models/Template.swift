@@ -65,7 +65,8 @@ enum SlotKind: String, Codable, CaseIterable {
     func moveTarget(isGameDay: Bool, freeLogos: Bool = false) -> MoveTarget? {
         switch self {
             case .title    : return .title
-            case .dateTime, .time : return .dateTime
+            case .dateTime : return .dateTime
+            case .time     : return .time
             case .address  : return .address
             case .homeLogo : return isGameDay && !freeLogos ? .logoGroup : .homeLogo
             case .awayLogo : return isGameDay && !freeLogos ? .logoGroup : .awayLogo
@@ -145,7 +146,7 @@ nonisolated struct LayoutOptions {
 
 /// Something the user can move in the preview.
 enum MoveTarget: String, Codable, CaseIterable, Identifiable {
-    case title, dateTime, address, logoGroup, sponsor
+    case title, dateTime, time, address, logoGroup, sponsor
     /// Halftime/final: an optional second sponsor logo.
     case sponsor2
     /// Game day: the four free text lines.
@@ -158,15 +159,16 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     var label: String {
         switch self {
             case .title     : return "Title"
-            case .dateTime  : return "Date & time"
+            case .dateTime  : return "Date"
+            case .time      : return "Time"
             case .address   : return "Address"
             case .logoGroup : return "Logos"
             case .sponsor   : return "Sponsor"
             case .sponsor2  : return "2nd sponsor"
-            case .text1     : return "Text 1"
-            case .text2     : return "Text 2"
-            case .text3     : return "Text 3"
-            case .text4     : return "Text 4"
+            case .text1     : return "Header"
+            case .text2     : return "Subtitle"
+            case .text3     : return "Extra line"
+            case .text4     : return "Footer"
             case .homeLogo  : return "Home logo"
             case .awayLogo  : return "Away logo"
             case .homeScore : return "Home score"

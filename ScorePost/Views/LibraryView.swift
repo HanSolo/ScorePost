@@ -13,18 +13,20 @@ import UniformTypeIdentifiers
 
 
 struct LibraryView: View {
-    private enum ImportKind { case logos, font, overlays, sponsors, package }
+    private enum ImportKind { case logos, font, overlays, sponsors, icons, package }
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Team.name) private var allTeams: [Team]
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
     @Query(sort: \Sponsor.name) private var sponsors: [Sponsor]
+    @Query(sort: \IconItem.name) private var icons: [IconItem]
     @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
 
     // Collapsed state of the sections (remembered)
     @AppStorage("ScorePost.library.teamsOpen")    private var teamsOpen    = true
     @AppStorage("ScorePost.library.sponsorsOpen") private var sponsorsOpen = true
     @AppStorage("ScorePost.library.overlaysOpen") private var overlaysOpen = true
+    @AppStorage("ScorePost.library.iconsOpen")    private var iconsOpen    = true
     @AppStorage("ScorePost.library.builtinOpen")  private var builtinOpen  = true
     @AppStorage("ScorePost.library.fontsOpen")    private var fontsOpen    = true
 
@@ -47,6 +49,7 @@ struct LibraryView: View {
         switch importKind {
             case .logos    : return [.image]
             case .sponsors : return [.image]
+            case .icons    : return [.image]
             case .overlays : return [.png]
             case .package  : return [.data]
             case .font     : return [UTType.font] + ["ttf", "otf"].compactMap { UTType(filenameExtension: $0) }
@@ -96,6 +99,21 @@ struct LibraryView: View {
                         }
                     }
                 } header: { header("Sponsors (\(sponsors.count))", open: $sponsorsOpen) }
+
+                Section {
+                    if iconsOpen {
+                        ForEach(icons) { icon in
+                            NavigationLink { IconEditView(icon: icon) } label: { IconRow(icon: icon) }
+                        }
+                        .onDelete(perform: deleteIcons)
+                        Menu {
+                            Button("From Photos", systemImage: "photo") { startPhotos(.icons) }
+                            Button("From Files", systemImage: "folder") { startImport(.icons) }
+                        } label: {
+                            Label("Import icon…", systemImage: "plus.square.on.square")
+                        }
+                    }
+                } header: { header("Icons (\(icons.count))", open: $iconsOpen) }
 
                 Section {
                     if overlaysOpen {
@@ -188,6 +206,7 @@ struct LibraryView: View {
             switch importKind {
                 case .logos    : Task { await importLogoFiles(urls) }
                 case .sponsors : Task { await importSponsorFiles(urls) }
+                case .icons    : Task { await importIconFiles(urls) }
                 case .overlays : Task { await importMaskFiles(urls) }
                 case .package  : if let url = urls.first { TransferInbox.shared.open(url) }
                 case .font:
@@ -220,12 +239,14 @@ struct LibraryView: View {
             switch kind {
                 case .overlays : named.append(("Overlay \(masks.count + index + 1)", data))
                 case .sponsors : named.append(("Sponsor \(sponsors.count + index + 1)", data))
+                case .icons    : named.append(("Icon \(icons.count + index + 1)", data))
                 default        : named.append(("Team \(teams.count + index + 1)", data))
             }
         }
         switch kind {
             case .overlays : await addMasks(named, unread: unread)
             case .sponsors : await addSponsors(named, unread: unread)
+            case .icons    : await addIcons(named, unread: unread)
             default        : await addTeams(named)
         }
     }
@@ -286,6 +307,29 @@ struct LibraryView: View {
             }
         }
         if failed > 0 { message = "\(failed) file(s) could not be imported." }
+    }
+
+    private func importIconFiles(_ urls: [URL]) async {
+        var items: [(String, Data)] = []
+        var unread = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            let data   = try? Data(contentsOf: url)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            if let data { items.append((prettyName(url.deletingPathExtension().lastPathComponent), data)) } else { unread += 1 }
+        }
+        await addIcons(items, unread: unread)
+    }
+
+    private func addIcons(_ items: [(String, Data)], unread: Int) async {
+        busy = true
+        defer { busy = false }
+        let failed: Int = await IconImporter.add(items, context: context) + unread
+        if failed > 0 { message = "\(failed) file(s) could not be imported." }
+    }
+
+    private func deleteIcons(at offsets: IndexSet) {
+        for index in offsets { IconImporter.delete(icons[index], context: context) }
     }
 
     private func deleteSponsors(at offsets: IndexSet) {

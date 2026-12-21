@@ -118,11 +118,21 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   logic is in `TransferService.swift`. To open a package straight from Files or AirDrop, the target needs the exported type
   `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).
 
+**Quick and Design mode**
+- A switch at the top ("Quick" / "Design", remembered) separates the two jobs. Quick shows only Photo (choose, zoom), Match (teams, score, date, address) and Output, which is all you need during a game once the look is set. Design adds Layout, Text, the Game Day Design tab and the photo look. The Quick mode is the default.
+- The panel under the preview has a grip: drag it up or down, or tap it, to switch between small, medium and large (remembered). In the Design tab, tapping a text in the preview selects it for styling and dragging moves it; the sections of the tab fold in and out.
+
 **Game Day design** (tab "Design", only for the Game Day post; saved per home team)
 - Four free text lines (header, subtitle under the title, extra line under the address, footer), each with a switch; empty lines are not shown. They move like every other text.
 - Team names next to the logos (below or above, side-by-side logos only), separator "VS", "AT", "@" or an own text.
 - Date and time: formats (19.12.2026, 12/19/2026, 19/12/2026, 2026-12-19, short forms, "December 19", "19 December", with weekday), 12 or 24 hour clock (English only), or an own text such as "TONIGHT".
 - Style per text (title, date, time, address, separator, team names, extra lines): own color, capitals, letter spacing, shadow, size, icon (calendar, clock, pin, ball), thin lines left and right, and a plate behind the text (color, "From logo", border, opacity, slant, rounded ends, full width). The title can show its last word in a second color or as an outline.
+- Date and time are two separate items in the Layout tab and can be moved independently (an older shared offset now only moves the date).
+- Both team names are drawn at the same size: the size at which the longer name fits.
+- Icons: the icon of a text is chosen in a sheet with SF Symbols sorted by sport (basketball, volleyball, ice hockey, soccer, handball, football, rugby, baseball, tennis, racket, field, water and winter sports, general, date/time/place). Symbols that the installed system does not have are left out (`IconCatalog.swift`).
+- Own icons (`IconItem`, shared by all leagues): import a PNG with a transparent background from Photos or Files, in the Library ("Icons") or directly in the icon sheet. They take the color of the text, or keep their own colors ("Keep the colors of my icons"). A text refers to an icon by its id, so export/import keeps the link: icons travel with the "Sponsor logos and icons" option; the image file is named after the id.
+- The icon can stand before or after the text. The four free lines are called Header, Subtitle, Extra line and Footer in the Layout tab and in the style list.
+- A short tour (`IntroView.swift`) is shown once on the first start and can be opened again in Library > About > Help.
 - Three starter looks (Plates, Clean, Two-tone) set these options in one tap and use the dominant color of the home logo (`LogoColor.swift`). Everything can be changed afterwards; "Back to plain design" removes it all.
 - Styled texts are drawn by `StyledText.swift`; texts without any of these options use the old drawing path unchanged. A two-row address ignores the plate and icon options.
 - Photo look (Photo tab, every kind of post, saved per kind): black and white, color tint with strength, colored overlay gradient (built-in overlay).

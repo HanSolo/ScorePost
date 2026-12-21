@@ -55,6 +55,13 @@ struct TransferSponsor: Codable {
 }
 
 
+struct TransferIcon: Codable {
+    var id   : UUID
+    var name : String
+    var file : Int
+}
+
+
 struct TransferFont: Codable {
     var fileName : String
     var file     : Int
@@ -67,6 +74,8 @@ struct TransferManifest: Codable {
     var leagues   : [TransferLeague]    = []
     var overlays  : [TransferOverlay]   = []
     var sponsors  : [TransferSponsor]   = []
+    /// Own icons (packages from before this field have none).
+    var icons     : [TransferIcon]?
     var fonts     : [TransferFont]      = []
     var blobSizes : [Int]               = []
 }

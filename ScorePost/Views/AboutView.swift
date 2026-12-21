@@ -9,6 +9,7 @@ import SwiftUI
 
 
 struct AboutView: View {
+    @State private var showIntro: Bool = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -51,6 +52,10 @@ struct AboutView: View {
                 .padding(.vertical, 8)
             }
 
+            Section("Help") {
+                Button("Show the quick tour", systemImage: "questionmark.circle") { showIntro = true }
+            }
+
             Section("Privacy") {
                 Text("No account, no ads, no tracking. Your photos and logos stay on your device. ScorePost only adds finished images to your photo library and sees only the photos you pick.")
                     .font(.footnote)
@@ -67,5 +72,6 @@ struct AboutView: View {
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showIntro) { IntroView() }
     }
 }

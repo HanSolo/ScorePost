@@ -50,6 +50,12 @@ struct ControlsPanel: View {
     let pickSponsor            : () -> Void
     let pickSponsor2           : () -> Void
     let pickFile               : () -> Void
+    /// false: "Quick" mode with only photo, match and output. true: all tools.
+    let designMode             : Bool
+
+    /// Height of the panel: 0 small, 1 medium, 2 large (drag the handle or tap it); remembered.
+    @AppStorage("ScorePost.panelSize") private var panelSize: Int = 0
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var tool: EditorTool = .photo
     @State private var textPage: TextPage = .texts
@@ -76,6 +82,7 @@ struct ControlsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            handle
             ScrollView {
                 panel
                     .padding(.horizontal)
@@ -83,15 +90,19 @@ struct ControlsPanel: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .frame(height: 220)
+            .frame(height: panelHeight)
 
             Divider()
             toolBar
         }
-        .onAppear { project.movingTexts = tool == .layout }
+        .animation(.easeInOut(duration: 0.2), value: panelSize)
+        .onAppear { project.movingTexts = tool == .layout || tool == .design }
         .onChange(of: tool) { _, newTool in
             focused = false
-            project.movingTexts = newTool == .layout
+            project.movingTexts = newTool == .layout || newTool == .design
+        }
+        .onChange(of: designMode) { _, _ in
+            if !visibleTools.contains(tool) { tool = .photo }
         }
         .onChange(of: project.format) { _, _ in project.clampTransform() }
         .onChange(of: project.template.kind) { _, newKind in
@@ -107,9 +118,33 @@ struct ControlsPanel: View {
 
     // MARK: - Tool bar
 
-    /// The Design tab only exists for the Game Day post.
+    /// Quick mode: photo, match and output. Design mode: everything, and the Design tab only for the Game Day post.
     private var visibleTools: [EditorTool] {
-        EditorTool.allCases.filter { (item: EditorTool) -> Bool in item != .design || project.template.kind == .gameDay }
+        EditorTool.allCases.filter { (item: EditorTool) -> Bool in
+            if !designMode { return item == .photo || item == .match || item == .output }
+            return item != .design || project.template.kind == .gameDay
+        }
+    }
+
+    private var panelHeight: CGFloat {
+        let sizes: [CGFloat] = sizeClass == .compact ? [220, 300, 380] : [220, 380, 540]
+        return sizes[min(max(panelSize, 0), 2)]
+    }
+
+    /// The grip above the panel: drag up or down, or tap, to make the panel taller or smaller.
+    private var handle: some View {
+        Capsule()
+            .fill(Color.secondary.opacity(0.5))
+            .frame(width: 44, height: 5)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+            .onTapGesture { panelSize = (panelSize + 1) % 3 }
+            .gesture(DragGesture(minimumDistance: 12).onEnded { (value: DragGesture.Value) in
+                if value.translation.height < -20 { panelSize = min(2, panelSize + 1) }
+                else if value.translation.height > 20 { panelSize = max(0, panelSize - 1) }
+            })
+            .accessibilityLabel("Resize the panel")
     }
 
     private var toolBar: some View {
@@ -173,7 +208,7 @@ struct ControlsPanel: View {
 
             caption("Drag the preview to move the photo, pinch to zoom, double-tap to reset.")
 
-            photoLook
+            if designMode { photoLook }
 
             if project.template.kind == .gameDay {
                 caption(project.homeTeam == nil
