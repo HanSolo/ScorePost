@@ -31,9 +31,12 @@ struct CanvasView: View {
                 let scoreFontSize = sharedScoreFontSize(for: variant, canvas: size)
                 let scoreBoxSize  = scoreBoxSize(for: variant, canvas: size, fontSize: scoreFontSize)
                 let nameFontSize  = sharedNameFontSize(for: variant, canvas: size)
+                let statValueSize = sharedStatFontSize(for: variant, canvas: size, values: true)
+                let statLabelSize = sharedStatFontSize(for: variant, canvas: size, values: false)
                 ForEach(variant.slots) { slot in
                     SlotView(slot: slot, project: project, canvas: size, scoreFontSize: scoreFontSize,
-                             scoreBoxSize: scoreBoxSize, nameFontSize: nameFontSize)
+                             scoreBoxSize: scoreBoxSize, nameFontSize: nameFontSize,
+                             statValueSize: statValueSize, statLabelSize: statLabelSize)
                 }
             }
         }
@@ -59,6 +62,25 @@ struct CanvasView: View {
             }
         }
         return best
+    }
+
+    /// One font size for all statistic values (or all labels) of the player post: the size at which the
+    /// widest text still fits its block, so every block looks the same.
+    private func sharedStatFontSize(for variant: TemplateVariant, canvas: CGSize, values: Bool) -> CGFloat? {
+        let slots: [Slot] = variant.slots.filter { (slot: Slot) -> Bool in values ? slot.kind.isStatValue : slot.kind.isStatLabel }
+        guard !slots.isEmpty else { return nil }
+        var best: CGFloat = CGFloat.greatestFiniteMagnitude
+        for slot in slots {
+            let string: String = project.player.text(for: slot.kind)
+            guard !string.isEmpty else { continue }
+            let r: CGRect = slot.rect.rect(in: canvas)
+            let fontName: String = project.fontName(for: slot.kind)
+            let fitted: CGFloat = ScoreFontFitter.fittingSize(text: string, fontName: fontName,
+                                                              maxSize: r.height * CGFloat(slot.style.fontScale),
+                                                              width: r.width, strokeFraction: slot.style.strokeWidth)
+            best = min(best, fitted)
+        }
+        return best == CGFloat.greatestFiniteMagnitude ? nil : best
     }
 
     /// One font size for both team names (Game Day): the size at which the longer name fits, so the shorter
@@ -150,6 +172,9 @@ private struct SlotView: View {
     let scoreBoxSize  : CGSize?
     /// Shared size of the two team names (nil = no names).
     var nameFontSize  : CGFloat? = nil
+    /// Shared sizes of the statistic values and labels (player post).
+    var statValueSize : CGFloat? = nil
+    var statLabelSize : CGFloat? = nil
 
     var body: some View {
         let r = slot.rect.rect(in: canvas)
@@ -161,6 +186,7 @@ private struct SlotView: View {
             }
             content(r)
         }
+        .opacity(slot.kind == .number ? (project.textSettings.numberOpacity ?? 0.3) : 1.0)
         .frame(width: r.width, height: r.height)
         .offset(x: r.minX, y: r.minY)
     }
@@ -192,6 +218,7 @@ private struct SlotView: View {
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
             case .sponsor   : sponsorImage(project.activeSponsor)
             case .sponsor2  : sponsorImage(project.activeSponsor2)
+            default         : text(project.player.text(for: slot.kind), r)
         }
     }
 
@@ -223,6 +250,8 @@ private struct SlotView: View {
         let isScore  = slot.kind.isScore && scoreFontSize != nil
         var fontSize = isScore ? scoreFontSize! : r.height * slot.style.fontScale
         if (slot.kind == .homeName || slot.kind == .awayName), let shared = nameFontSize { fontSize = shared }
+        if slot.kind.isStatValue, let shared = statValueSize { fontSize = shared }
+        if slot.kind.isStatLabel, let shared = statLabelSize { fontSize = shared }
         if let item, item.needsStyledRendering, !isScore {
             return AnyView(StyledText(text: string, fontName: project.fontName, fontSize: fontSize,
                                       fill: Color(hex: slot.style.fillHex),
@@ -233,7 +262,7 @@ private struct SlotView: View {
         }
         if slot.style.hollow == true {
             // Outline only. Scores keep their shared size; other texts shrink to fit the width.
-            let name: String = slot.kind.isScore ? project.scoreFontName : project.fontName
+            let name: String = project.fontName(for: slot.kind)
             var size: CGFloat = fontSize
             if !isScore {
                 let width: CGFloat = ScoreFontFitter.textWidth(text: string, fontName: name, size: fontSize)
@@ -243,7 +272,7 @@ private struct SlotView: View {
                                       color: Color(hex: slot.style.fillHex), size: r.size))
         }
         return AnyView(OutlinedText(text        : string,
-                            fontName    : slot.kind.isScore ? project.scoreFontName : project.fontName,
+                            fontName    : project.fontName(for: slot.kind),
                             fontSize    : fontSize,
                             fill        : Color(hex: slot.style.fillHex),
                             stroke      : slot.style.strokeHex.map { Color(hex: $0) },

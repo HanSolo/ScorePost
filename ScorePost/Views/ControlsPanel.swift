@@ -23,7 +23,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
             case .layout : return "Layout"
             case .text   : return "Text"
             case .design : return "Design"
-            case .output : return "Output"
+            case .output : return "Settings"
         }
     }
 
@@ -52,6 +52,9 @@ struct ControlsPanel: View {
     let pickFile               : () -> Void
     /// false: "Quick" mode with only photo, match and output. true: all tools.
     let designMode             : Bool
+    /// The Save button sits at the right end of the tool bar (nil = not shown here).
+    var onSave                 : (() -> Void)? = nil
+    var saving                 : Bool = false
 
     /// Height of the panel: 0 small, 1 medium, 2 large (drag the handle or tap it); remembered.
     @AppStorage("ScorePost.panelSize") private var panelSize: Int = 0
@@ -77,6 +80,7 @@ struct ControlsPanel: View {
             case .halftime : return "halftime photo"
             case .final    : return "final photo"
             case .gameDay  : return "game day photo"
+            case .player   : return "player photo"
         }
     }
 
@@ -161,6 +165,21 @@ struct ControlsPanel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+            if let onSave {
+                Button(action: onSave) {
+                    VStack(spacing: 3) {
+                        Image(systemName: "square.and.arrow.down").font(.title3)
+                        Text("Save").font(.caption2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .foregroundStyle(saving ? Color.secondary : Color.accentColor)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(saving)
+                .accessibilityLabel("Save to Photos")
             }
         }
         .background(.bar)
@@ -258,9 +277,11 @@ struct ControlsPanel: View {
 
     private var matchPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                teamButton(.home, project.homeTeam)
-                teamButton(.away, project.awayTeam)
+            if project.template.kind != .player {
+                HStack(spacing: 10) {
+                    teamButton(.home, project.homeTeam)
+                    teamButton(.away, project.awayTeam)
+                }
             }
 
             HStack(spacing: 8) {
@@ -274,7 +295,9 @@ struct ControlsPanel: View {
                 }
             }
 
-            if project.template.kind == .gameDay {
+            if project.template.kind == .player {
+                playerFields
+            } else if project.template.kind == .gameDay {
                 DatePicker("Date & time", selection: $project.date)
                 TextField("Address", text: $project.address, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
@@ -293,6 +316,35 @@ struct ControlsPanel: View {
                 .frame(maxWidth: .infinity)
                 caption("\(project.template.name) score and title. They are saved, also when the app is closed.")
             }
+        }
+    }
+
+    // MARK: - Player of the match (names, number, statistics)
+
+    private var playerFields: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                TextField("First name", text: $project.player.firstName)
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled().focused($focused)
+                TextField("Last name", text: $project.player.lastName)
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled().focused($focused)
+                TextField("No.", text: $project.player.number)
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled().focused($focused)
+                    .keyboardType(.numberPad)
+                    .frame(width: 64)
+            }
+            Stepper("Statistics: \(project.player.statCount)", value: $project.player.statCount, in: 0...6)
+            ForEach(0..<project.player.statCount, id: \.self) { (index: Int) in
+                HStack(spacing: 8) {
+                    TextField("Value", text: Binding(get: { project.player.value(index) },
+                                                     set: { (text: String) in project.player.setValue(text, at: index) }))
+                        .textFieldStyle(.roundedBorder).autocorrectionDisabled().focused($focused)
+                    TextField("Label", text: Binding(get: { project.player.label(index) },
+                                                     set: { (text: String) in project.player.setLabel(text, at: index) }))
+                        .textFieldStyle(.roundedBorder).autocorrectionDisabled().focused($focused)
+                }
+            }
+            caption("Each statistic shows the value above its label. All statistics have the same size. Labels, names and numbers are saved per league.")
         }
     }
 
@@ -323,7 +375,20 @@ struct ControlsPanel: View {
                 sizeSlider("Darkness", value: $project.overlayDim, range: 0...1)
             }
 
-            if project.template.kind == .gameDay {
+            if project.template.kind == .player {
+                if project.customMask == nil {
+                    HStack {
+                        Text("Arrangement")
+                        Spacer()
+                        Picker("Layout", selection: $project.orientation) {
+                            ForEach(LayoutOrientation.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                } else {
+                    caption("Arrangement: \(project.orientation.title.lowercased()), set by the overlay.")
+                }
+            } else if project.template.kind == .gameDay {
                 Picker("Logo placement", selection: $project.logosFree) {
                     Text("Grouped").tag(false)
                     Text("Free").tag(true)
@@ -352,9 +417,11 @@ struct ControlsPanel: View {
 
             // Switch the elements of the post on and off
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
-                Toggle("Logos", isOn: $project.showLogos)
+                if project.template.kind != .player { Toggle("Logos", isOn: $project.showLogos) }
                 Toggle("Title", isOn: $project.showTitle)
-                if project.template.kind == .gameDay {
+                if project.template.kind == .player {
+                    EmptyView()
+                } else if project.template.kind == .gameDay {
                     Toggle("Date & time", isOn: $project.showDateTime)
                     Toggle("Address", isOn: $project.showAddress)
                     if project.logosFree { Toggle("vs", isOn: $project.freeVersus) }
@@ -364,7 +431,7 @@ struct ControlsPanel: View {
             }
             .toggleStyle(.button)
 
-            if project.showLogos {
+            if project.showLogos && project.template.kind != .player {
                 Picker("Logo size", selection: $project.logoSize) {
                     ForEach(LogoSize.allCases) { Text($0.title).tag($0) }
                 }
@@ -453,7 +520,7 @@ struct ControlsPanel: View {
     private var textPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Texts (title, date, address) and scores have their own page; Game Day has no scores
-            if project.template.kind != .gameDay {
+            if project.template.kind != .gameDay && project.template.kind != .player {
                 HStack(spacing: 12) {
                     Picker("Page", selection: $textPage) {
                         ForEach(TextPage.allCases) { Text($0.rawValue).tag($0) }
@@ -467,7 +534,9 @@ struct ControlsPanel: View {
                 }
             }
 
-            if project.template.kind == .gameDay || textPage == .texts {
+            if project.template.kind == .player {
+                playerTextPage
+            } else if project.template.kind == .gameDay || textPage == .texts {
                 textsPage
             } else {
                 scoresPage
@@ -532,6 +601,93 @@ struct ControlsPanel: View {
                     .font(.footnote)
                 }
             }
+        }
+    }
+
+    // MARK: Player text settings
+
+    /// Shared color and border, then font, size and outline for every part of the post on its own.
+    private var playerTextPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("Color").frame(width: 56, alignment: .leading)
+                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
+                Spacer()
+                Text("Border")
+                Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                    .labelsHidden()
+                    .disabled(!project.textSettings.outline)
+            }
+            partSection("Title", key: "title", fallback: 1.0, range: 0.3...2.5,
+                        sizeBinding: $project.textSettings.textScale) { EmptyView() }
+            partSection("First name", key: "first", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+            partSection("Last name", key: "last", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+            partSection("Number", key: "number", fallback: 1.0, range: 0.3...1.0) {
+                sizeSlider("Visibility", value: Binding(
+                    get: { project.textSettings.numberOpacity ?? 0.3 },
+                    set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0)
+            }
+            partSection("Stat values", key: "value", fallback: project.textSettings.scoreScale, range: 0.3...1.0) { EmptyView() }
+            partSection("Stat labels", key: "label", fallback: project.textSettings.labelScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+            HStack {
+                Spacer()
+                Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
+                    project.textSettings = TextStyleSettings()
+                }
+                .font(.footnote)
+            }
+        }
+    }
+
+    /// One part of the player post: its own font, size and filled/outlined look.
+    private func partSection<Extra: View>(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>,
+                                          sizeBinding: Binding<Double>? = nil,
+                                          @ViewBuilder extra: () -> Extra) -> some View {
+        let inner: Extra = extra()
+        let size: Binding<Double> = sizeBinding ?? Binding<Double>(
+            get: { project.part(key).scale ?? fallback },
+            set: { (value: Double) in
+                var style: PartStyle = project.part(key)
+                style.scale = value
+                project.setPart(key, style)
+            })
+        let outlined: Binding<Bool> = Binding<Bool>(
+            get: { project.part(key).outlined ?? (project.textSettings.textOutlined == true) },
+            set: { (value: Bool) in
+                var style: PartStyle = project.part(key)
+                style.outlined = value
+                project.setPart(key, style)
+            })
+        let font: Binding<String?> = Binding<String?>(
+            get: { project.part(key).fontName },
+            set: { (value: String?) in
+                var style: PartStyle = project.part(key)
+                style.fontName = value
+                project.setPart(key, style)
+            })
+        return DisclosureGroup(title) {
+            VStack(alignment: .leading, spacing: 10) {
+                sizeSlider("Size", value: size, range: range)
+                Picker("Style", selection: outlined) {
+                    Text("Filled").tag(false)
+                    Text("Outlined").tag(true)
+                }
+                .pickerStyle(.segmented)
+                HStack(spacing: 8) {
+                    Text("Font")
+                    Spacer(minLength: 8)
+                    fontMenu(label: fontLabel(font.wrappedValue, same: "Default")) {
+                        Picker("Font", selection: font) {
+                            Text("Default").tag(String?.none)
+                            Text("System").tag(String?.some(""))
+                            ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                        }
+                    }
+                }
+                inner
+            }
+            .padding(.top, 6)
         }
     }
 
@@ -603,7 +759,7 @@ struct ControlsPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("Show safe zone (dimmed, red lines, items snap to it)", isOn: $showSafeZone)
             Toggle("Export as JPEG (otherwise PNG)", isOn: $exportAsJPEG)
-            caption("Save the image with the button at the top right. It is stored in your photo library.")
+            caption("Save the image with the Save button. It is stored in your photo library.")
         }
     }
 

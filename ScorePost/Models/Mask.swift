@@ -184,6 +184,22 @@ struct TextStyleSettings: Codable, Equatable {
     var dateStyle         : String?
     var timeStyle         : String?
     var dateLanguage      : String?
+    /// Player of the match: size of the two name lines, of the stat labels, and how visible the big number is.
+    var nameScale         : Double?
+    /// Player post: own font, size and outline for title, first name, last name, number, stat values and labels
+    /// (keys "title", "first", "last", "number", "value", "label"). nil = shared settings.
+    var parts             : [String: PartStyle]?
+    var labelScale        : Double?
+    var numberOpacity     : Double?
+}
+
+
+/// Font, size and outline of one part of the player post. Every field nil = use the shared setting.
+struct PartStyle: Codable, Equatable {
+    /// PostScript name; empty = system font.
+    var fontName : String?
+    var scale    : Double?
+    var outlined : Bool?
 }
 
 

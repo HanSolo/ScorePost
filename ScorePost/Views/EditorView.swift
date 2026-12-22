@@ -50,6 +50,17 @@ struct EditorView: View {
     @AppStorage("exportAsJPEG") private var exportAsJPEG = false
     /// false: "Quick" (photo, teams, score, save). true: "Design" (all tools).
     @AppStorage("ScorePost.designMode") private var designMode = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Quick / Design switch.
+    private var modePicker: some View {
+        Picker("Mode", selection: $designMode) {
+            Text("Quick").tag(false)
+            Text("Design").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 190)
+    }
     /// The tour for new users: shown once.
     @AppStorage("ScorePost.introSeen") private var introSeen = false
     @State private var showIntro = false
@@ -106,28 +117,25 @@ struct EditorView: View {
                               pickSponsor: { sheet = .sponsor },
                               pickSponsor2: { sheet = .sponsor2 },
                               pickFile: { sheet = .files },
-                              designMode: designMode)
+                              designMode: designMode,
+                              onSave: { Task { await save() } },
+                              saving: saving)
                 .id(project.leagueID)
             }
             .navigationTitle("ScorePost")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Mode", selection: $designMode) {
-                        Text("Quick").tag(false)
-                        Text("Design").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 190)
+                // iPhone: the mode switch sits in the middle and Save is in the bottom tool bar (iPad too).
+                // iPad: the tab bar is in the middle, so the mode switch sits at the right.
+                // Items that do not apply are left out completely (an empty item shows as an empty bubble).
+                if sizeClass == .compact {
+                    ToolbarItem(placement: .principal) { modePicker }
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     LeagueSwitcher { switchLeague(to: $0) }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { Task { await save() } } label: {
-                        Label("Save to Photos", systemImage: "square.and.arrow.down")
-                    }
-                    .disabled(saving)
+                if sizeClass != .compact {
+                    ToolbarItem(placement: .topBarTrailing) { modePicker }
                 }
             }
             .sheet(item: $sheet) { sheet in

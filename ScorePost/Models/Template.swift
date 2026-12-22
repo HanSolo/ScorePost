@@ -39,6 +39,52 @@ enum SlotKind: String, Codable, CaseIterable {
     case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor, sponsor2
     /// Game day: team names under or above the logos, and four free text lines.
     case homeName, awayName, text1, text2, text3, text4
+    /// Player of the match: first and last name, jersey number, and up to six statistics (value above, label below).
+    case firstName, lastName, number
+    case val1, val2, val3, val4, val5, val6
+    case lab1, lab2, lab3, lab4, lab5, lab6
+
+    /// 0...5 for the six value slots, nil for everything else.
+    var statValueIndex: Int? {
+        switch self {
+            case .val1: return 0
+            case .val2: return 1
+            case .val3: return 2
+            case .val4: return 3
+            case .val5: return 4
+            case .val6: return 5
+            default   : return nil
+        }
+    }
+
+    /// 0...5 for the six label slots, nil for everything else.
+    var statLabelIndex: Int? {
+        switch self {
+            case .lab1: return 0
+            case .lab2: return 1
+            case .lab3: return 2
+            case .lab4: return 3
+            case .lab5: return 4
+            case .lab6: return 5
+            default   : return nil
+        }
+    }
+
+    /// Key of the own text settings of this part of the player post (nil for other slots).
+    var partKey: String? {
+        switch self {
+            case .title     : return "title"
+            case .firstName : return "first"
+            case .lastName  : return "last"
+            case .number    : return "number"
+            default         : return isStatValue ? "value" : (isStatLabel ? "label" : nil)
+        }
+    }
+
+    var isStatValue: Bool { statValueIndex != nil }
+    var isStatLabel: Bool { statLabelIndex != nil }
+    /// Drawn with the score font: the digits of the scores, the jersey number and the statistic values.
+    var usesScoreFont: Bool { isScore || self == .number || isStatValue }
 
     /// Key of the ItemStyle of this text (nil for items that have none).
     var styleKey: String? {
@@ -82,6 +128,15 @@ enum SlotKind: String, Codable, CaseIterable {
             case .text2    : return .text2
             case .text3    : return .text3
             case .text4    : return .text4
+            case .firstName: return .firstName
+            case .lastName : return .lastName
+            case .number   : return .number
+            case .val1, .lab1: return .stat1
+            case .val2, .lab2: return .stat2
+            case .val3, .lab3: return .stat3
+            case .val4, .lab4: return .stat4
+            case .val5, .lab5: return .stat5
+            case .val6, .lab6: return .stat6
         }
     }
 }
@@ -153,6 +208,8 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     case text1, text2, text3, text4
     /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
     case homeLogo, awayLogo, homeScore, awayScore, divider
+    /// Player of the match: first name, last name, the big jersey number and the six statistic blocks.
+    case firstName, lastName, number, stat1, stat2, stat3, stat4, stat5, stat6
     var id: String { rawValue }
 
     /// Name shown on the selection chip.
@@ -174,6 +231,15 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
             case .homeScore : return "Home score"
             case .awayScore : return "Away score"
             case .divider   : return "Line / vs"
+            case .firstName : return "First name"
+            case .lastName  : return "Last name"
+            case .number    : return "Number"
+            case .stat1     : return "Stat 1"
+            case .stat2     : return "Stat 2"
+            case .stat3     : return "Stat 3"
+            case .stat4     : return "Stat 4"
+            case .stat5     : return "Stat 5"
+            case .stat6     : return "Stat 6"
         }
     }
 }
@@ -238,7 +304,7 @@ struct TemplateVariant: Codable, Hashable {
 
 
 enum TemplateKind: String, Codable {
-    case halftime, final, gameDay
+    case halftime, final, gameDay, player
 }
 
 

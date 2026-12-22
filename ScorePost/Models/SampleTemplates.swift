@@ -16,6 +16,7 @@ enum SampleTemplates {
     static let halftimeID = UUID(uuidString: "6D1B1D52-0001-4A5E-9B1A-5C0A5E5C0001")!
     static let finalID    = UUID(uuidString: "6D1B1D52-0002-4A5E-9B1A-5C0A5E5C0002")!
     static let gameDayID  = UUID(uuidString: "6D1B1D52-0003-4A5E-9B1A-5C0A5E5C0003")!
+    static let playerID   = UUID(uuidString: "6D1B1D52-0004-4A5E-9B1A-5C0A5E5C0004")!
 
     /// Stable slot ids. The layout is recomputed whenever the project changes; random ids
     /// would make SwiftUI rebuild every slot view on every pinch/drag frame.
@@ -36,7 +37,12 @@ enum SampleTemplates {
                  variants: CanvasFormat.allCases.map { TemplateVariant(format: $0, mask: .generated, slots: gameDaySlots($0)) })
     }
 
-    static var all: [Template] { [halftime, final, gameDay] }
+    static var player: Template {
+        Template(id: playerID, name: "Player", kind: .player, defaultTitle: "PLAYER OF THE MATCH",
+                 variants: CanvasFormat.allCases.map { TemplateVariant(format: $0, mask: .generated, slots: playerSlots($0, orientation: .verticalLeft, box: nil, statCount: 4, showTitle: true)) })
+    }
+
+    static var all: [Template] { [halftime, final, gameDay, player] }
 
 
     // MARK: - Layouts
@@ -78,6 +84,104 @@ enum SampleTemplates {
         let x = right ? size.width  - margin - w : margin
         let y = top   ? margin : size.height - margin - h
         return slot(second ? .sponsor2 : .sponsor, CGRect(x: x, y: y, width: w, height: h), in: size)
+    }
+
+
+    // MARK: - Player of the match
+
+    /// Default content box of the player post. It is larger than the score box: names, number and statistics.
+    nonisolated static func playerBox(_ f: CanvasFormat, orientation: LayoutOrientation) -> NormalizedRect {
+        let size = f.size
+        let W    = size.width
+        let H    = size.height
+        switch orientation {
+            case .horizontal:
+                let h = min(H * 0.42, W * 0.52)
+                return NormalizedRect(px: CGRect(x: W * 0.06, y: H - h - H * 0.04, width: W * 0.88, height: h), in: size)
+            case .horizontalTop:
+                let h = min(H * 0.42, W * 0.52)
+                return NormalizedRect(px: CGRect(x: W * 0.06, y: H * 0.04, width: W * 0.88, height: h), in: size)
+            case .verticalLeft:
+                return NormalizedRect(px: CGRect(x: W * 0.05, y: H * 0.14, width: W * 0.40, height: H * 0.74), in: size)
+            case .verticalRight:
+                return NormalizedRect(px: CGRect(x: W * 0.55, y: H * 0.14, width: W * 0.40, height: H * 0.74), in: size)
+        }
+    }
+
+    /// Title, big jersey number (drawn first, so it sits behind the names), first and last name and up to six
+    /// statistics. Every statistic is a value with its label below, centered. All blocks have the same size.
+    static func playerSlots(_ f: CanvasFormat, orientation: LayoutOrientation, box: NormalizedRect?,
+                            statCount: Int, showTitle: Bool) -> [Slot] {
+        let size: CGSize = f.size
+        let b: CGRect    = (box ?? playerBox(f, orientation: orientation)).rect(in: size)
+        let n: Int       = min(max(statCount, 0), 6)
+        var slots: [Slot] = []
+
+        var titleStyle: SlotStyle = SlotStyle()
+        titleStyle.fontScale = 0.85
+        titleStyle.strokeHex = nil
+        var ghostStyle: SlotStyle = SlotStyle()
+        ghostStyle.strokeHex = nil
+
+        // Area below the title row (horizontal) or the whole box (vertical, the title sits above the column)
+        var c: CGRect = b
+        let titleRect: CGRect
+        if orientation.isHorizontal {
+            let titleH: CGFloat = b.height * 0.13
+            titleRect = CGRect(x: b.minX, y: b.minY, width: b.width, height: titleH)
+            let used: CGFloat = titleH + b.height * 0.03
+            c = CGRect(x: b.minX, y: b.minY + used, width: b.width, height: b.height - used)
+        } else {
+            let titleH: CGFloat = size.height * 0.05
+            titleRect = CGRect(x: b.minX, y: max(0, b.minY - titleH - size.height * 0.005), width: b.width, height: titleH)
+        }
+        if showTitle { slots.append(slot(.title, titleRect, in: size, style: titleStyle)) }
+
+        // Names (and the number behind them) and the statistics grid
+        let nameArea: CGRect
+        let grid    : CGRect
+        if orientation.isHorizontal {
+            let lw: CGFloat = n == 0 ? c.width : c.width * 0.44
+            nameArea = CGRect(x: c.minX, y: c.minY, width: lw, height: c.height)
+            grid     = CGRect(x: c.minX + lw + c.width * 0.04, y: c.minY, width: max(1, c.width - lw - c.width * 0.04), height: c.height)
+        } else {
+            let nh: CGFloat = n == 0 ? c.height : c.height * 0.30
+            nameArea = CGRect(x: c.minX, y: c.minY, width: c.width, height: nh)
+            let gy: CGFloat = c.minY + nh + c.height * 0.03
+            grid     = CGRect(x: c.minX, y: gy, width: c.width, height: max(1, c.maxY - gy))
+        }
+
+        slots.append(slot(.number, nameArea, in: size, style: ghostStyle))
+
+        let firstH: CGFloat = nameArea.height * 0.20
+        let lastH : CGFloat = nameArea.height * 0.38
+        let gap   : CGFloat = nameArea.height * 0.02
+        let top   : CGFloat = nameArea.midY - (firstH + gap + lastH) / 2
+        slots.append(slot(.firstName, CGRect(x: nameArea.minX, y: top, width: nameArea.width, height: firstH), in: size))
+        slots.append(slot(.lastName, CGRect(x: nameArea.minX, y: top + firstH + gap, width: nameArea.width, height: lastH), in: size))
+
+        guard n > 0 else { return slots }
+        let cols: Int = orientation.isHorizontal ? (n <= 3 ? n : (n == 4 ? 2 : 3)) : (n == 1 ? 1 : 2)
+        let rows: Int = (n + cols - 1) / cols
+        let cw  : CGFloat = grid.width / CGFloat(cols)
+        let ch  : CGFloat = min(grid.height / CGFloat(rows), cw * 1.0)
+        let pad : CGFloat = cw * 0.04
+        let valueKinds: [SlotKind] = [.val1, .val2, .val3, .val4, .val5, .val6]
+        let labelKinds: [SlotKind] = [.lab1, .lab2, .lab3, .lab4, .lab5, .lab6]
+        for i in 0..<n {
+            let row: Int = i / cols
+            let col: Int = i % cols
+            let inRow: Int = min(cols, n - row * cols)
+            let x0: CGFloat = grid.minX + CGFloat(col) * cw + CGFloat(cols - inRow) * cw / 2
+            let y0: CGFloat = grid.midY - ch * CGFloat(rows) / 2 + CGFloat(row) * ch
+            let value = CGRect(x: x0 + pad, y: y0, width: cw - 2 * pad, height: ch * 0.58)
+            let label = CGRect(x: x0 + pad, y: y0 + ch * 0.60, width: cw - 2 * pad, height: ch * 0.26)
+            slots.append(slot(valueKinds[i], value, in: size))
+            var labelStyle: SlotStyle = SlotStyle()
+            labelStyle.fontScale = 0.85
+            slots.append(slot(labelKinds[i], label, in: size, style: labelStyle))
+        }
+        return slots
     }
 
     /// Default content box of the built-in layouts.

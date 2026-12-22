@@ -74,6 +74,14 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   the edge next to the scores) and may be wider than the page margins.
 - **Font menus:** the chosen font is shown on one line, long names are shortened in the middle.
 - **Fonts:** five bundled open fonts plus user-imported fonts.
+- **Player of the match (4th post type "Player"):** title, first and last name, jersey number and up to six statistics
+  (value above, label below, centered; all blocks share one size). Labels (PTS, REB, AST, EFF, STL, BLK) are editable
+  and saved per league (`PlayerInfo`, `PlayerStore`). Arrangement, overlay, photo, sponsors, fonts, colors, outline and
+  positions work as for halftime/final; the big number is drawn behind the names with its own visibility slider.
+  Title, first name, last name, number, stat values and stat labels each have their own font, size and filled/outlined
+  setting (`PartStyle` in `TextStyleSettings.parts`); first and last name have separate sizes and can be moved separately.
+- **iPhone Save button:** moved from the top right to the right end of the bottom tool bar.
+- **iPad toolbar:** the Quick/Design switch sits at the right, beside the Create/Library tab bar (iPhone: centered).
 
 **Moving things (Layout tool)**
 - Game Day: title, date & time, address, the logo group. Halftime/final: title, each team logo, each score, the line or
@@ -119,7 +127,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).
 
 **Quick and Design mode**
-- A switch at the top ("Quick" / "Design", remembered) separates the two jobs. Quick shows only Photo (choose, zoom), Match (teams, score, date, address) and Output, which is all you need during a game once the look is set. Design adds Layout, Text, the Game Day Design tab and the photo look. The Quick mode is the default.
+- A switch at the top ("Quick" / "Design", remembered) separates the two jobs. Quick shows only Photo (choose, zoom), Match (teams, score, date, address) and Settings, which is all you need during a game once the look is set. Design adds Layout, Text, the Game Day Design tab and the photo look. The Quick mode is the default.
 - The panel under the preview has a grip: drag it up or down, or tap it, to switch between small, medium and large (remembered). In the Design tab, tapping a text in the preview selects it for styling and dragging moves it; the sections of the tab fold in and out.
 
 **Game Day design** (tab "Design", only for the Game Day post; saved per home team)

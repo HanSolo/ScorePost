@@ -49,6 +49,11 @@ final class EditorProject {
     /// Game day layout, logo arrangement and address per home team.
     private var gameDaySetups: [String: GameDaySetup] = GameDaySetupStore.load()
 
+    /// Player of the match: names, number and statistics (saved per league).
+    var player: PlayerInfo = PlayerStore.load() {
+        didSet { PlayerStore.save(player) }
+    }
+
     /// true: dragging in the preview moves the texts; false: it pans the photo.
     var movingTexts = false { didSet { if !movingTexts { selectedTarget = nil } } }
 
@@ -95,7 +100,7 @@ final class EditorProject {
 
     /// Halftime and final photos survive the app being ended in the background.
     private func loadSessionPhotos() {
-        for kind in [TemplateKind.halftime, .final] {
+        for kind in [TemplateKind.halftime, .final, .player] {
             if let stored = SessionPhotoStore.shared.load(kind: kind) {
                 photoStates[kind] = PhotoState(image: stored.image, transform: stored.transform)
             }
@@ -114,6 +119,7 @@ final class EditorProject {
         looks         = LookStore.load()
         textOffsets   = TextLayoutStore.load()
         gameDaySetups = GameDaySetupStore.load()
+        player        = PlayerStore.load()
         date          = GameDayDateStore.load() ?? Date()
 
         photoStates   = [:]
@@ -155,7 +161,7 @@ final class EditorProject {
     var title: String {
         get { looks[template.kind.rawValue]?.title ?? template.defaultTitle }
         set {
-            looks[template.kind.rawValue, default: KindLook()].title = newValue == template.defaultTitle ? nil : newValue
+            looks[template.kind.rawValue, default: newLook].title = newValue == template.defaultTitle ? nil : newValue
             LookStore.save(looks)
         }
     }
@@ -169,7 +175,7 @@ final class EditorProject {
     var maskChoice: MaskChoice {
         get { looks[template.kind.rawValue]?.mask ?? .builtIn }
         set {
-            looks[template.kind.rawValue, default: KindLook()].mask = newValue
+            looks[template.kind.rawValue, default: newLook].mask = newValue
             LookStore.save(looks)
         }
     }
@@ -178,7 +184,7 @@ final class EditorProject {
     var overlayDim: Double {
         get { looks[template.kind.rawValue]?.dim ?? (template.kind == .gameDay ? 0.4 : 1.0) }
         set {
-            looks[template.kind.rawValue, default: KindLook()].dim = min(max(newValue, 0), 1)
+            looks[template.kind.rawValue, default: newLook].dim = min(max(newValue, 0), 1)
             LookStore.save(looks)
         }
     }
@@ -191,9 +197,9 @@ final class EditorProject {
     /// Horizontal or vertical (left/right) arrangement of logos and scores.
     /// With an imported overlay the orientation comes from the overlay itself.
     var orientation: LayoutOrientation {
-        get { customMask?.orientation ?? looks[template.kind.rawValue]?.orientation ?? .horizontal }
+        get { customMask?.orientation ?? looks[template.kind.rawValue]?.orientation ?? (template.kind == .player ? .verticalLeft : .horizontal) }
         set {
-            looks[template.kind.rawValue, default: KindLook()].orientation = newValue
+            looks[template.kind.rawValue, default: newLook].orientation = newValue
             LookStore.save(looks)
         }
     }
@@ -231,6 +237,15 @@ final class EditorProject {
                 // The title scales through its frame (below), so the frame always shows its real size
                 if kind != .title {
                     var factor: Double = 1.0
+                    if kind.isStatValue {
+                        factor = part("value").scale ?? ts.scoreScale
+                    } else if kind.isStatLabel {
+                        factor = part("label").scale ?? ts.labelScale ?? 1.0
+                    } else if kind == .firstName || kind == .lastName {
+                        factor = part(kind == .firstName ? "first" : "last").scale ?? ts.nameScale ?? 1.0
+                    } else if kind == .number {
+                        factor = part("number").scale ?? 1.0
+                    } else {
                     switch kind {
                         case .homeScore, .awayScore: factor = ts.scoreScale
                         case .dateTime, .time      : factor = ts.dateScale ?? 1.0
@@ -238,6 +253,7 @@ final class EditorProject {
                         case .address              : factor = ts.addressScale ?? 1.0
                         case .homeName, .awayName, .text1, .text2, .text3, .text4: factor = 1.0
                         default                    : factor = ts.textScale
+                    }
                     }
                     style.fontScale *= factor
                 }
@@ -273,7 +289,10 @@ final class EditorProject {
                     style.fontScale *= ScoreBoxMetrics.fontFactor
                 }
             }
-            if !kind.isScore, kind != .separator, ts.textOutlined == true { style.hollow = true }
+            if !kind.isScore, kind != .separator {
+                let own: Bool? = template.kind == .player ? kind.partKey.flatMap { (key: String) -> Bool? in part(key).outlined } : nil
+                if own ?? (ts.textOutlined == true) { style.hollow = true }
+            }
             if kind == .address {
                 // A long address that would shrink a lot goes on two centered rows; the frame grows upwards
                 let canvas: CGSize = format.size
@@ -297,11 +316,19 @@ final class EditorProject {
         return result
     }
 
+    /// A fresh look for the current kind of post. Its orientation must be the same as the default used when nothing
+    /// is stored yet (the player post starts vertical), otherwise the first change of any setting flips the layout.
+    private var newLook: KindLook {
+        var look: KindLook = KindLook()
+        look.orientation = template.kind == .player ? .verticalLeft : .horizontal
+        return look
+    }
+
     /// Color and size of the texts, saved per kind of post.
     var textSettings: TextStyleSettings {
         get { looks[template.kind.rawValue]?.text ?? TextStyleSettings() }
         set {
-            looks[template.kind.rawValue, default: KindLook()].text = newValue
+            looks[template.kind.rawValue, default: newLook].text = newValue
             LookStore.save(looks)
         }
     }
@@ -316,6 +343,25 @@ final class EditorProject {
     var scoreFontChoice: String? {
         get { textSettings.scoreFontName }
         set { textSettings.scoreFontName = newValue }
+    }
+
+    /// Own settings of one part of the player post (empty = shared settings).
+    func part(_ key: String) -> PartStyle {
+        textSettings.parts?[key] ?? PartStyle()
+    }
+
+    func setPart(_ key: String, _ value: PartStyle) {
+        var settings: TextStyleSettings = textSettings
+        var dict: [String: PartStyle] = settings.parts ?? [:]
+        dict[key] = value == PartStyle() ? nil : value
+        settings.parts = dict.isEmpty ? nil : dict
+        textSettings = settings
+    }
+
+    /// Font a slot is drawn with: the own font of its part (player post), else the text or score font.
+    func fontName(for kind: SlotKind) -> String {
+        if template.kind == .player, let key = kind.partKey, let own = part(key).fontName { return own }
+        return kind.usesScoreFont ? scoreFontName : fontName
     }
 
     /// Font the scores are drawn with.
@@ -343,6 +389,9 @@ final class EditorProject {
                                     extras: (0..<4).map { (index: Int) -> Bool in template.kind == .gameDay && extraActive(index) })
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
+        } else if template.kind == .player {
+            result.slots = SampleTemplates.playerSlots(format, orientation: orientation, box: customMask?.box,
+                                                       statCount: player.statCount, showTitle: showTitle)
         } else {
             result.slots = SampleTemplates.scoreSlots(format, orientation: orientation, box: customMask?.box, options: options)
         }
@@ -373,7 +422,7 @@ final class EditorProject {
     var sponsorID: UUID? {
         get { looks[template.kind.rawValue]?.sponsorID }
         set {
-            looks[template.kind.rawValue, default: KindLook()].sponsorID = newValue
+            looks[template.kind.rawValue, default: newLook].sponsorID = newValue
             LookStore.save(looks)
         }
     }
@@ -382,7 +431,7 @@ final class EditorProject {
     var sponsorScale: Double {
         get { looks[template.kind.rawValue]?.sponsorScale ?? 0.22 }
         set {
-            looks[template.kind.rawValue, default: KindLook()].sponsorScale = min(max(newValue, 0.08), 0.5)
+            looks[template.kind.rawValue, default: newLook].sponsorScale = min(max(newValue, 0.08), 0.5)
             LookStore.save(looks)
         }
     }
@@ -394,7 +443,7 @@ final class EditorProject {
     var sponsor2ID: UUID? {
         get { looks[template.kind.rawValue]?.sponsor2ID }
         set {
-            looks[template.kind.rawValue, default: KindLook()].sponsor2ID = newValue
+            looks[template.kind.rawValue, default: newLook].sponsor2ID = newValue
             LookStore.save(looks)
         }
     }
@@ -402,7 +451,7 @@ final class EditorProject {
     var sponsor2Scale: Double {
         get { looks[template.kind.rawValue]?.sponsor2Scale ?? 0.22 }
         set {
-            looks[template.kind.rawValue, default: KindLook()].sponsor2Scale = min(max(newValue, 0.08), 0.5)
+            looks[template.kind.rawValue, default: newLook].sponsor2Scale = min(max(newValue, 0.08), 0.5)
             LookStore.save(looks)
         }
     }
@@ -413,7 +462,7 @@ final class EditorProject {
     var showLogos: Bool {
         get { looks[template.kind.rawValue]?.showLogos ?? true }
         set {
-            looks[template.kind.rawValue, default: KindLook()].showLogos = newValue
+            looks[template.kind.rawValue, default: newLook].showLogos = newValue
             LookStore.save(looks)
         }
     }
@@ -422,7 +471,7 @@ final class EditorProject {
     var logosAbove: Bool {
         get { looks[template.kind.rawValue]?.logosAbove ?? false }
         set {
-            looks[template.kind.rawValue, default: KindLook()].logosAbove = newValue
+            looks[template.kind.rawValue, default: newLook].logosAbove = newValue
             LookStore.save(looks)
         }
     }
@@ -436,7 +485,7 @@ final class EditorProject {
     var logoSize: LogoSize {
         get { looks[template.kind.rawValue]?.logoSize ?? .medium }
         set {
-            looks[template.kind.rawValue, default: KindLook()].logoSize = newValue
+            looks[template.kind.rawValue, default: newLook].logoSize = newValue
             LookStore.save(looks)
         }
     }
@@ -447,10 +496,10 @@ final class EditorProject {
             // Default as before: shown on the built-in horizontal layout and on game day, hidden with an
             // imported overlay or the vertical layout (the user can switch it on there).
             looks[template.kind.rawValue]?.showTitle
-                ?? (template.kind == .gameDay || (customMask == nil && orientation.isHorizontal))
+                ?? (template.kind == .gameDay || template.kind == .player || (customMask == nil && orientation.isHorizontal))
         }
         set {
-            looks[template.kind.rawValue, default: KindLook()].showTitle = newValue
+            looks[template.kind.rawValue, default: newLook].showTitle = newValue
             LookStore.save(looks)
         }
     }
@@ -460,7 +509,7 @@ final class EditorProject {
     var showDateTime: Bool {
         get { looks[template.kind.rawValue]?.showDateTime ?? true }
         set {
-            looks[template.kind.rawValue, default: KindLook()].showDateTime = newValue
+            looks[template.kind.rawValue, default: newLook].showDateTime = newValue
             LookStore.save(looks)
         }
     }
@@ -469,7 +518,7 @@ final class EditorProject {
     var showAddress: Bool {
         get { looks[template.kind.rawValue]?.showAddress ?? true }
         set {
-            looks[template.kind.rawValue, default: KindLook()].showAddress = newValue
+            looks[template.kind.rawValue, default: newLook].showAddress = newValue
             LookStore.save(looks)
         }
     }
@@ -478,7 +527,7 @@ final class EditorProject {
     var showSeparator: Bool {
         get { looks[template.kind.rawValue]?.separator ?? (template.kind == .final) }
         set {
-            looks[template.kind.rawValue, default: KindLook()].separator = newValue
+            looks[template.kind.rawValue, default: newLook].separator = newValue
             LookStore.save(looks)
         }
     }
@@ -713,24 +762,24 @@ final class EditorProject {
 
     var photoMono: Bool {
         get { looks[template.kind.rawValue]?.photoMono ?? false }
-        set { looks[template.kind.rawValue, default: KindLook()].photoMono = newValue ? true : nil; LookStore.save(looks) }
+        set { looks[template.kind.rawValue, default: newLook].photoMono = newValue ? true : nil; LookStore.save(looks) }
     }
 
     /// Color tint over the photo (hex) and how strong it is. nil = no tint.
     var photoTintHex: String? {
         get { looks[template.kind.rawValue]?.photoTintHex }
-        set { looks[template.kind.rawValue, default: KindLook()].photoTintHex = newValue; LookStore.save(looks) }
+        set { looks[template.kind.rawValue, default: newLook].photoTintHex = newValue; LookStore.save(looks) }
     }
 
     var photoTintAmount: Double {
         get { looks[template.kind.rawValue]?.photoTintAmount ?? 0.6 }
-        set { looks[template.kind.rawValue, default: KindLook()].photoTintAmount = newValue; LookStore.save(looks) }
+        set { looks[template.kind.rawValue, default: newLook].photoTintAmount = newValue; LookStore.save(looks) }
     }
 
     /// Color of the built-in overlay's gradient (hex). nil = black.
     var overlayHex: String? {
         get { looks[template.kind.rawValue]?.overlayHex }
-        set { looks[template.kind.rawValue, default: KindLook()].overlayHex = newValue; LookStore.save(looks) }
+        set { looks[template.kind.rawValue, default: newLook].overlayHex = newValue; LookStore.save(looks) }
     }
 
     /// Call after the address was edited, so it is stored for the home team.

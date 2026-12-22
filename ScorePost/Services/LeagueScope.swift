@@ -21,7 +21,7 @@ enum LeagueScope {
 
     /// Keys that hold the editor state of one league (each one with the league id as suffix).
     static let leagueKeys = ["ScorePost.scores", "ScorePost.looks", "ScorePost.textOffsets",
-                             "ScorePost.gameDaySetups", "ScorePost.homeTeamID", "ScorePost.awayTeamID"]
+                             "ScorePost.gameDaySetups", "ScorePost.player", "ScorePost.homeTeamID", "ScorePost.awayTeamID"]
 
     /// The league the editor currently works in.
     private(set) static var current: UUID? = LeagueScope.storedID

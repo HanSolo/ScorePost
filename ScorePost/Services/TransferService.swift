@@ -54,7 +54,7 @@ enum TransferService {
     /// Posted after an import, so the editor reloads the stored layouts.
     static let importedNotification: Notification.Name = Notification.Name("ScorePost.libraryImported")
 
-    private static let settingKeys: [String] = ["ScorePost.looks", "ScorePost.textOffsets", "ScorePost.gameDaySetups"]
+    private static let settingKeys: [String] = ["ScorePost.looks", "ScorePost.textOffsets", "ScorePost.gameDaySetups", "ScorePost.player"]
     private static let dateKey: String       = "ScorePost.gameDayDate"
     private static let homeKey: String       = "ScorePost.homeTeamID"
     private static let awayKey: String       = "ScorePost.awayTeamID"
