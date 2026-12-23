@@ -167,21 +167,26 @@ struct ControlsPanel: View {
                 .buttonStyle(.plain)
             }
             if let onSave {
-                // A filled capsule: clearly an action, not a tab (the accent color marks the selected tab)
+                // A filled capsule: clearly an action, not a tab (the accent color marks the selected tab).
+                // On the iPhone only the symbol, so the five tabs keep their room.
+                let compact: Bool = sizeClass == .compact
                 Button(action: onSave) {
                     HStack(spacing: 5) {
                         Image(systemName: "square.and.arrow.down").font(.subheadline.weight(.semibold))
-                        Text("Save").font(.subheadline.weight(.semibold))
+                        if !compact {
+                            Text("Save").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        }
                     }
                     .foregroundStyle(Color.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, compact ? 12 : 14)
                     .padding(.vertical, 9)
                     .background(Capsule().fill(saving ? Color.gray : Color.accentColor))
                     .contentShape(Capsule())
+                    .fixedSize()
                 }
                 .buttonStyle(.plain)
                 .disabled(saving)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, compact ? 6 : 8)
                 .accessibilityLabel("Save to Photos")
             }
         }
