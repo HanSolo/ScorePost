@@ -175,40 +175,6 @@ enum TransferService {
         if LeagueScope.current == oldID { LeagueScope.setCurrent(newID) }
     }
 
-    /// Points the stored looks of all leagues to the ids that replace skipped or renamed overlays and sponsors.
-    private static func rewriteLooks(_ replacedIDs: [UUID: UUID], context: ModelContext) {
-        guard !replacedIDs.isEmpty else { return }
-        let leagues: [League] = (try? context.fetch(FetchDescriptor<League>())) ?? []
-        let masks: [MaskItem] = (try? context.fetch(FetchDescriptor<MaskItem>())) ?? []
-
-        for league in leagues {
-            let key: String = LeagueScope.key("ScorePost.looks", league: league.id)
-            guard let data: Data = UserDefaults.standard.data(forKey: key),
-                  var looks: [String: KindLook] = try? JSONDecoder().decode([String: KindLook].self, from: data)
-            else { continue }
-
-            var changed: Bool = false
-            for kind: String in Array(looks.keys) {
-                guard var look: KindLook = looks[kind] else { continue }
-                let before: KindLook = look
-                if let id: UUID = look.sponsorID, let replacement: UUID = replacedIDs[id] { look.sponsorID = replacement }
-                if let id: UUID = look.sponsor2ID, let replacement: UUID = replacedIDs[id] { look.sponsor2ID = replacement }
-                if case .custom(let ref) = look.mask,
-                   let replacement: UUID = replacedIDs[ref.id],
-                   let mask: MaskItem = masks.first(where: { (item: MaskItem) -> Bool in item.id == replacement }) {
-                    look.mask = .custom(MaskRef(mask))
-                }
-                if look != before {
-                    looks[kind] = look
-                    changed = true
-                }
-            }
-            if changed, let encoded: Data = try? JSONEncoder().encode(looks) {
-                UserDefaults.standard.set(encoded, forKey: key)
-            }
-        }
-    }
-
     /// Adds the content of a package. `overwrite`: items that exist already (same id) are replaced by the
     /// imported ones, otherwise they are left as they are. Returns a short report for the user.
     static func apply(_ preview: TransferPreview, overwrite: Bool, context: ModelContext) -> String {
@@ -360,18 +326,13 @@ enum TransferService {
             }
         }
 
-        // Ids that are not used after this import (a skipped duplicate, or an entry that got another id), mapped to
-        // the id that replaces them. The stored looks are rewritten at the end, so they do not lose their overlay
-        // or sponsor.
-        var replacedIDs: [UUID: UUID] = [:]
-
         if !manifest.overlays.isEmpty {
             let existing: [MaskItem] = (try? context.fetch(FetchDescriptor<MaskItem>())) ?? []
             var byID: [UUID: MaskItem] = [:]
             for mask in existing { byID[mask.id] = mask }
             let importedMaskIDs: Set<UUID> = Set(manifest.overlays.map { $0.id })
             var claimedMasks: Set<UUID> = []
-            var handledMasks: [String: UUID] = [:]
+            var handledMasks: Set<String> = []
             func maskKey(_ name: String, _ format: String, _ orientation: String) -> String {
                 normalized(name) + "|" + format + "|" + orientation
             }
@@ -383,22 +344,18 @@ enum TransferService {
                 if known == nil {
                     // Same name, format and orientation: the same overlay, never added a second time (also not when
                     // the package or this device already holds it twice)
-                    if let kept: UUID = handledMasks[wantedKey] { replacedIDs[item.id] = kept; skipped += 1; continue }
-                    var duplicateOf: UUID?
+                    if handledMasks.contains(wantedKey) { skipped += 1; continue }
+                    var duplicate: Bool = false
                     for candidate in existing where !claimedMasks.contains(candidate.id) {
                         if maskKey(candidate.name, candidate.formatRaw, candidate.orientationRaw) == wantedKey {
-                            if importedMaskIDs.contains(candidate.id) { duplicateOf = candidate.id } else { known = candidate }
+                            if importedMaskIDs.contains(candidate.id) { duplicate = true } else { known = candidate }
                             break
                         }
                     }
-                    if let kept: UUID = duplicateOf { handledMasks[wantedKey] = kept; replacedIDs[item.id] = kept; skipped += 1; continue }
+                    if duplicate { handledMasks.insert(wantedKey); skipped += 1; continue }
                     if let known { claimedMasks.insert(known.id) }
                 }
-                let finalID: UUID = (!overwrite ? known?.id : nil) ?? item.id
-                handledMasks[wantedKey] = finalID
-                if let mask = known, mask.id != item.id {
-                    replacedIDs[overwrite ? mask.id : item.id] = finalID
-                }
+                handledMasks.insert(wantedKey)
                 if let mask = known {
                     guard overwrite else { skipped += 1; continue }
                     mask.id = item.id
@@ -431,28 +388,24 @@ enum TransferService {
             for sponsor in existing { byID[sponsor.id] = sponsor }
             let importedSponsorIDs: Set<UUID> = Set(manifest.sponsors.map { $0.id })
             var claimedSponsors: Set<UUID> = []
-            var handledSponsors: [String: UUID] = [:]
+            var handledSponsors: Set<String> = []
             for item in manifest.sponsors {
                 let wanted: String = normalized(item.name)
                 var known: Sponsor? = byID[item.id]
                 if known == nil {
                     // Same name: the same sponsor, never added a second time
-                    if let kept: UUID = handledSponsors[wanted] { replacedIDs[item.id] = kept; skipped += 1; continue }
-                    var duplicateOf: UUID?
+                    if handledSponsors.contains(wanted) { skipped += 1; continue }
+                    var duplicate: Bool = false
                     for candidate in existing where !claimedSponsors.contains(candidate.id) {
                         if normalized(candidate.name) == wanted {
-                            if importedSponsorIDs.contains(candidate.id) { duplicateOf = candidate.id } else { known = candidate }
+                            if importedSponsorIDs.contains(candidate.id) { duplicate = true } else { known = candidate }
                             break
                         }
                     }
-                    if let kept: UUID = duplicateOf { handledSponsors[wanted] = kept; replacedIDs[item.id] = kept; skipped += 1; continue }
+                    if duplicate { handledSponsors.insert(wanted); skipped += 1; continue }
                     if let known { claimedSponsors.insert(known.id) }
                 }
-                let finalID: UUID = (!overwrite ? known?.id : nil) ?? item.id
-                handledSponsors[wanted] = finalID
-                if let sponsor = known, sponsor.id != item.id {
-                    replacedIDs[overwrite ? sponsor.id : item.id] = finalID
-                }
+                handledSponsors.insert(wanted)
                 if let sponsor = known {
                     guard overwrite else { skipped += 1; continue }
                     sponsor.id = item.id
@@ -518,8 +471,6 @@ enum TransferService {
                 case .invalid : failed += 1
             }
         }
-
-        rewriteLooks(replacedIDs, context: context)
 
         try? context.save()
         NotificationCenter.default.post(name: importedNotification, object: nil)

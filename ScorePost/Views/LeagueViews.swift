@@ -55,29 +55,46 @@ struct LeagueSwitcher: View {
 
     private var active: League? { leagues.first { $0.id.uuidString == activeLeague } }
 
-    var body: some View {
-        Menu {
-            ForEach(leagues) { league in
-                Button {
-                    onSelect(league.id)
-                } label: {
-                    if league.id.uuidString == activeLeague {
-                        Label(league.name, systemImage: "checkmark")
-                    } else {
-                        Text(league.name)
-                    }
+    @ViewBuilder
+    private var menuContent: some View {
+        ForEach(leagues) { league in
+            Button {
+                onSelect(league.id)
+            } label: {
+                if league.id.uuidString == activeLeague {
+                    Label(league.name, systemImage: "checkmark")
+                } else {
+                    Text(league.name)
                 }
             }
-            Divider()
-            Button("New league…", systemImage: "plus") { sheet = .new }
-            if active != nil {
-                Button("Edit this league…", systemImage: "pencil") { sheet = .edit }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                LeagueIcon(name: active?.name ?? "", iconFileName: active?.iconFileName ?? "", size: 24)
-                Text(active?.name ?? "League").lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+        }
+        Divider()
+        Button("New league…", systemImage: "plus") { sheet = .new }
+        if active != nil {
+            Button("Edit this league…", systemImage: "pencil") { sheet = .edit }
+        }
+    }
+
+    /// The iPad app running on a Mac: a Menu with a custom label is stretched across the whole toolbar there and
+    /// shows only the icon, so it gets a plain titled menu (a normal pop-up button) of fixed size.
+    private var isIPadAppOnMac: Bool { ProcessInfo.processInfo.isiOSAppOnMac }
+
+    var body: some View {
+        Group {
+            if isIPadAppOnMac {
+                Menu(active?.name ?? "League") { menuContent }
+                    .fixedSize()
+            } else {
+                Menu {
+                    menuContent
+                } label: {
+                    HStack(spacing: 6) {
+                        LeagueIcon(name: active?.name ?? "", iconFileName: active?.iconFileName ?? "", size: 24)
+                        Text(active?.name ?? "League").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    }
+                }
+                .fixedSize()
             }
         }
         .sheet(item: $sheet) { sheet in

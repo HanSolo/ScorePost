@@ -227,6 +227,8 @@ struct ControlsPanel: View {
 
             caption("Drag the preview to move the photo, pinch to zoom in or out, double-tap to reset.")
 
+            photoLight
+
             if designMode { photoLook }
 
             if project.template.kind == .gameDay {
@@ -235,6 +237,30 @@ struct ControlsPanel: View {
                         : "The photo is saved for \(project.homeTeam!.name) and used automatically next time.")
             }
         }
+    }
+
+    // MARK: - Brightness and contrast (also in Quick mode: halls are often dark)
+
+    private var photoLight: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            sizeSlider("Brightness", value: Binding(get: { project.photoBrightness },
+                                                    set: { (value: Double) in project.photoBrightness = value }),
+                       range: -1...1)
+            sizeSlider("Contrast", value: Binding(get: { project.photoContrast },
+                                                  set: { (value: Double) in project.photoContrast = value }),
+                       range: -1...1)
+            HStack {
+                caption("Saved for this kind of post. +1 is one stop brighter; very bright spots can clip.")
+                Spacer()
+                Button("Reset") {
+                    project.photoBrightness = 0
+                    project.photoContrast = 0
+                }
+                .font(.footnote)
+                .disabled(project.photoBrightness == 0 && project.photoContrast == 0)
+            }
+        }
+        .disabled(project.photo == nil)
     }
 
     // MARK: - Photo look (black and white, tint, overlay color)

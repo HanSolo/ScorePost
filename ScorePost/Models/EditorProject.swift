@@ -776,6 +776,26 @@ final class EditorProject {
         set { looks[template.kind.rawValue, default: newLook].photoTintAmount = newValue; LookStore.save(looks) }
     }
 
+    /// Brightness of the photo, -1...1 (dark halls: raise it). Saved per kind of post.
+    var photoBrightness: Double {
+        get { looks[template.kind.rawValue]?.photoBrightness ?? 0 }
+        set {
+            let value: Double = min(max(newValue, -1), 1)
+            looks[template.kind.rawValue, default: newLook].photoBrightness = abs(value) < 0.005 ? nil : value
+            LookStore.save(looks)
+        }
+    }
+
+    /// Contrast of the photo, -1...1.
+    var photoContrast: Double {
+        get { looks[template.kind.rawValue]?.photoContrast ?? 0 }
+        set {
+            let value: Double = min(max(newValue, -1), 1)
+            looks[template.kind.rawValue, default: newLook].photoContrast = abs(value) < 0.005 ? nil : value
+            LookStore.save(looks)
+        }
+    }
+
     /// Color of the built-in overlay's gradient (hex). nil = black.
     var overlayHex: String? {
         get { looks[template.kind.rawValue]?.overlayHex }

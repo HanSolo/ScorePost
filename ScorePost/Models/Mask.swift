@@ -140,6 +140,9 @@ struct KindLook: Codable, Equatable {
     var photoMono       : Bool?
     var photoTintHex    : String?
     var photoTintAmount : Double?
+    /// Brightness (-1...1, +1 = one stop brighter) and contrast (-1...1) of the photo. nil = 0.
+    var photoBrightness : Double?
+    var photoContrast   : Double?
     /// Color of the built-in overlay's gradient. nil = black.
     var overlayHex      : String?
 }

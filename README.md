@@ -80,6 +80,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   positions work as for halftime/final; the big number is drawn behind the names with its own visibility slider.
   Title, first name, last name, number, stat values and stat labels each have their own font, size and filled/outlined
   setting (`PartStyle` in `TextStyleSettings.parts`); first and last name have separate sizes and can be moved separately.
+- **Brightness and contrast:** two sliders in the Photo tab (also in Quick mode, saved per kind of post). Brightness +1 adds a second copy of the photo (one stop), negative values add a black layer; contrast uses `.contrast`.
 - **iPhone Save button:** moved from the top right to the right end of the bottom tool bar.
 - **iPad toolbar:** the Quick/Design switch sits at the right, beside the Create/Library tab bar (iPhone: centered).
 

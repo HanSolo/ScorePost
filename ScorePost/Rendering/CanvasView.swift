@@ -140,11 +140,26 @@ struct CanvasView: View {
                         .overlay(Color.black.opacity(0.35))
                         .clipped()
                 }
-                Image(uiImage: photo)
-                    .resizable()
-                    .saturation(project.photoMono ? 0 : 1)
-                    .frame(width: frame.width, height: frame.height)
-                    .offset(x: frame.minX, y: frame.minY)
+                // Brightness: a second copy added on top doubles the light (+1 = one stop), blacks stay black.
+                // Darker: a black layer. Contrast and black and white work on the result.
+                let brightness: Double = project.photoBrightness
+                ZStack {
+                    Image(uiImage: photo)
+                        .resizable()
+                    if brightness > 0 {
+                        Image(uiImage: photo)
+                            .resizable()
+                            .opacity(brightness)
+                            .blendMode(.plusLighter)
+                    } else if brightness < 0 {
+                        Color.black.opacity(-brightness * 0.7)
+                    }
+                }
+                .compositingGroup()
+                .saturation(project.photoMono ? 0 : 1)
+                .contrast(1 + 0.5 * project.photoContrast)
+                .frame(width: frame.width, height: frame.height)
+                .offset(x: frame.minX, y: frame.minY)
                 if let hex = project.photoTintHex {
                     Rectangle()
                         .fill(Color(hex: hex))
