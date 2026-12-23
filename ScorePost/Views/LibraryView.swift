@@ -39,6 +39,10 @@ struct LibraryView: View {
     @State private var showExport     = false
     @State private var busy           = false
     @State private var message        : String?
+    /// Delete with a confirmation (context menu): what is asked and what happens on "Delete".
+    @State private var showConfirm    = false
+    @State private var confirmTitle   = ""
+    @State private var confirmAction  : (() -> Void)?
 
     private var fontManager: FontManager { .shared }
 
@@ -80,6 +84,7 @@ struct LibraryView: View {
                     if teamsOpen {
                         ForEach(teams) { team in
                             NavigationLink { TeamEditView(team: team) } label: { TeamRow(team: team) }
+                                .contextMenu { deleteButton(team.name) { deleteTeam(team) } }
                         }
                         .onDelete(perform: deleteTeams)
                     }
@@ -89,6 +94,7 @@ struct LibraryView: View {
                     if sponsorsOpen {
                         ForEach(sponsors) { sponsor in
                             NavigationLink { SponsorEditView(sponsor: sponsor) } label: { SponsorRow(sponsor: sponsor) }
+                                .contextMenu { deleteButton(sponsor.name) { deleteSponsor(sponsor) } }
                         }
                         .onDelete(perform: deleteSponsors)
                         Menu {
@@ -104,6 +110,7 @@ struct LibraryView: View {
                     if iconsOpen {
                         ForEach(icons) { icon in
                             NavigationLink { IconEditView(icon: icon) } label: { IconRow(icon: icon) }
+                                .contextMenu { deleteButton(icon.name) { deleteIcon(icon) } }
                         }
                         .onDelete(perform: deleteIcons)
                         Menu {
@@ -119,6 +126,7 @@ struct LibraryView: View {
                     if overlaysOpen {
                         ForEach(masks) { mask in
                             NavigationLink { MaskEditView(mask: mask) } label: { MaskRow(mask: mask) }
+                                .contextMenu { deleteButton(mask.name) { deleteMask(mask) } }
                         }
                         .onDelete(perform: deleteMasks)
                         Menu {
@@ -145,6 +153,7 @@ struct LibraryView: View {
                     if fontsOpen {
                         ForEach(fontManager.fonts) { font in
                             Text(font.displayName).font(.custom(font.postScriptName, size: 22))
+                                .contextMenu { deleteButton(font.displayName) { fontManager.remove(font) } }
                         }
                         .onDelete { offsets in
                             let list = fontManager.fonts
@@ -176,6 +185,9 @@ struct LibraryView: View {
                     LeagueSwitcher { LeagueScope.setCurrent($0) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    EditButton()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { AboutView() } label: { Label("About", systemImage: "info.circle") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -192,6 +204,15 @@ struct LibraryView: View {
             .onChange(of: logoItems) { _, items in
                 guard !items.isEmpty else { return }
                 Task { await importPhotoItems(items, as: photosKind) }
+            }
+            .confirmationDialog("Delete \"\(confirmTitle)\"?", isPresented: $showConfirm, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    confirmAction?()
+                    confirmAction = nil
+                }
+                Button("Cancel", role: .cancel) { confirmAction = nil }
+            } message: {
+                Text("This cannot be undone.")
             }
             .alert("ScorePost", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -214,6 +235,15 @@ struct LibraryView: View {
                         do { try fontManager.importFont(from: url) } catch { message = error.localizedDescription }
                     }
             }
+        }
+    }
+
+    /// "Delete" entry of a context menu: asks first, then runs the action.
+    private func deleteButton(_ name: String, action: @escaping () -> Void) -> some View {
+        Button("Delete", systemImage: "trash", role: .destructive) {
+            confirmTitle  = name
+            confirmAction = action
+            showConfirm   = true
         }
     }
 
@@ -329,14 +359,22 @@ struct LibraryView: View {
     }
 
     private func deleteIcons(at offsets: IndexSet) {
-        for index in offsets { IconImporter.delete(icons[index], context: context) }
+        let list: [IconItem] = icons
+        for index in offsets { deleteIcon(list[index]) }
+    }
+
+    private func deleteIcon(_ icon: IconItem) {
+        IconImporter.delete(icon, context: context)
     }
 
     private func deleteSponsors(at offsets: IndexSet) {
-        for index in offsets {
-            LogoStore.shared.delete(sponsors[index].fileName)
-            context.delete(sponsors[index])
-        }
+        let list: [Sponsor] = sponsors
+        for index in offsets { deleteSponsor(list[index]) }
+    }
+
+    private func deleteSponsor(_ sponsor: Sponsor) {
+        LogoStore.shared.delete(sponsor.fileName)
+        context.delete(sponsor)
     }
 
     /// Imports transparent PNG overlays. Format, orientation and content box are detected from the image.
@@ -376,10 +414,13 @@ struct LibraryView: View {
     }
 
     private func deleteMasks(at offsets: IndexSet) {
-        for index in offsets {
-            MaskStore.shared.delete(masks[index].fileName)
-            context.delete(masks[index])
-        }
+        let list: [MaskItem] = masks
+        for index in offsets { deleteMask(list[index]) }
+    }
+
+    private func deleteMask(_ mask: MaskItem) {
+        MaskStore.shared.delete(mask.fileName)
+        context.delete(mask)
     }
 
     private func prettyName(_ raw: String) -> String {
@@ -389,10 +430,13 @@ struct LibraryView: View {
     }
 
     private func deleteTeams(at offsets: IndexSet) {
-        for index in offsets {
-            LogoStore.shared.delete(teams[index].logoFileName)
-            GameDayPhotoStore.shared.delete(for: teams[index].id)
-            context.delete(teams[index])
-        }
+        let list: [Team] = teams
+        for index in offsets { deleteTeam(list[index]) }
+    }
+
+    private func deleteTeam(_ team: Team) {
+        LogoStore.shared.delete(team.logoFileName)
+        GameDayPhotoStore.shared.delete(for: team.id)
+        context.delete(team)
     }
 }
