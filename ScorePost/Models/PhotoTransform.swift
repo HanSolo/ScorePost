@@ -27,8 +27,8 @@ nonisolated struct PhotoTransform: Codable, Equatable {
         return CGSize(width: photoSize.width * s, height: photoSize.height * s)
     }
 
-    /// Limits scale and center: a photo that is bigger than the canvas always covers it, a smaller one
-    /// stays completely inside it.
+    /// Limits scale and center: a bigger photo can be moved in every direction, a smaller one
+    /// stays completely inside the canvas.
     func clamped(photoSize: CGSize, canvas: CGSize) -> PhotoTransform {
         var t   = self
         t.scale = min(max(scale, Self.minScale), Self.maxScale)
@@ -39,9 +39,11 @@ nonisolated struct PhotoTransform: Codable, Equatable {
         return t
     }
 
-    /// `half` is half the canvas as a fraction of the photo: <= 0.5 covers, > 0.5 stays inside.
+    /// `half` is half the canvas as a fraction of the photo. A photo bigger than the canvas can be moved freely, up to
+    /// the point where an edge of the photo reaches the middle of the canvas (the user decides whether borders show;
+    /// a blurred copy fills them). A smaller photo stays completely inside.
     private static func limit(_ value: CGFloat, _ half: CGFloat) -> CGFloat {
-        if half <= 0.5 { return min(max(value, half), 1 - half) }
+        if half <= 0.5 { return min(max(value, 0), 1) }
         return min(max(value, 1 - half), half)
     }
 

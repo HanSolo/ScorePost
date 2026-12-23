@@ -140,6 +140,8 @@ enum ItemKey {
     static let address = "address"
     static let versus  = "versus"
     static let names   = "names"
+    /// Title of the player post (its own style, saved with the text settings, not per home team).
+    static let playerTitle = "playerTitle"
     static func extra(_ index: Int) -> String { "text\(index)" }
 
     /// The style key of an item the user tapped in the preview (nil: that item has no text style).
@@ -160,7 +162,7 @@ enum ItemKey {
     /// Name shown in the style picker.
     static func label(_ key: String) -> String {
         switch key {
-            case title   : return "Title"
+            case title, playerTitle : return "Title"
             case date    : return "Date"
             case time    : return "Time"
             case address : return "Address"

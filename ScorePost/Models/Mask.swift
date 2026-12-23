@@ -150,6 +150,8 @@ struct KindLook: Codable, Equatable {
 
 /// Color and size of the texts of one kind of post (halftime, final, game day).
 struct TextStyleSettings: Codable, Equatable {
+    /// Player post: plate (box) behind the title. Optional, so older saved settings still decode.
+    var titleItem  : ItemStyle?
     var fillHex    : String = "#FFFFFF"
     var strokeHex  : String = "#000000"
     /// false: no outline on any text. true: texts that have an outline by default use `strokeHex`.

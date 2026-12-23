@@ -311,6 +311,10 @@ final class EditorProject {
                 style.fontScale *= item.scale ?? 1.0
                 style.item = item == ItemStyle() ? nil : item
             }
+            if template.kind == .player, kind == .title {
+                let item: ItemStyle = itemStyle(ItemKey.playerTitle)
+                style.item = item == ItemStyle() ? nil : item
+            }
             result.slots[i].style = style
         }
         return result
@@ -684,10 +688,15 @@ final class EditorProject {
     }
 
     func itemStyle(_ key: String) -> ItemStyle {
-        gameDaySetups[setupKey]?.styles?[key] ?? ItemStyle()
+        if key == ItemKey.playerTitle { return textSettings.titleItem ?? ItemStyle() }
+        return gameDaySetups[setupKey]?.styles?[key] ?? ItemStyle()
     }
 
     func setItemStyle(_ style: ItemStyle, key: String) {
+        if key == ItemKey.playerTitle {
+            textSettings.titleItem = style == ItemStyle() ? nil : style
+            return
+        }
         var styles: [String: ItemStyle] = gameDaySetups[setupKey]?.styles ?? [:]
         if style == ItemStyle() { styles[key] = nil } else { styles[key] = style }
         gameDaySetups[setupKey, default: GameDaySetup()].styles = styles.isEmpty ? nil : styles

@@ -646,7 +646,9 @@ struct ControlsPanel: View {
                     .disabled(!project.textSettings.outline)
             }
             partSection("Title", key: "title", fallback: 1.0, range: 0.3...2.5,
-                        sizeBinding: $project.textSettings.textScale) { EmptyView() }
+                        sizeBinding: $project.textSettings.textScale) {
+                PlateEditor(project: project, key: ItemKey.playerTitle)
+            }
             partSection("First name", key: "first", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
             partSection("Last name", key: "last", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
             partSection("Number", key: "number", fallback: 1.0, range: 0.3...1.0) {
