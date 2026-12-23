@@ -205,6 +205,8 @@ struct PartStyle: Codable, Equatable {
     var fontName : String?
     var scale    : Double?
     var outlined : Bool?
+    /// Own text color (hex). nil = the shared color.
+    var fillHex  : String?
 }
 
 

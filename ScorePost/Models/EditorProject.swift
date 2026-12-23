@@ -232,6 +232,7 @@ final class EditorProject {
             let kind = result.slots[i].kind
             var style = result.slots[i].style
             style.fillHex = ts.fillHex
+            if template.kind == .player, let key = kind.partKey, let own = part(key).fillHex { style.fillHex = own }
             if kind != .separator {
                 if !ts.outline { style.strokeHex = nil } else if style.strokeHex != nil { style.strokeHex = ts.strokeHex }
                 // The title scales through its frame (below), so the frame always shows its real size

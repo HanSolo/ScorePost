@@ -167,18 +167,21 @@ struct ControlsPanel: View {
                 .buttonStyle(.plain)
             }
             if let onSave {
+                // A filled capsule: clearly an action, not a tab (the accent color marks the selected tab)
                 Button(action: onSave) {
-                    VStack(spacing: 3) {
-                        Image(systemName: "square.and.arrow.down").font(.title3)
-                        Text("Save").font(.caption2)
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.and.arrow.down").font(.subheadline.weight(.semibold))
+                        Text("Save").font(.subheadline.weight(.semibold))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .foregroundStyle(saving ? Color.secondary : Color.accentColor)
-                    .contentShape(Rectangle())
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(Capsule().fill(saving ? Color.gray : Color.accentColor))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(saving)
+                .padding(.horizontal, 8)
                 .accessibilityLabel("Save to Photos")
             }
         }
@@ -636,7 +639,7 @@ struct ControlsPanel: View {
     private var playerTextPage: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Text("Color").frame(width: 56, alignment: .leading)
+                Text("All texts").frame(width: 56, alignment: .leading)
                 ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
                 Spacer()
                 Text("Border")
@@ -694,9 +697,29 @@ struct ControlsPanel: View {
                 style.fontName = value
                 project.setPart(key, style)
             })
+        let colorBinding: Binding<Color> = Binding<Color>(
+            get: { Color(hex: project.part(key).fillHex ?? project.textSettings.fillHex) },
+            set: { (value: Color) in
+                var style: PartStyle = project.part(key)
+                style.fillHex = value.hexString
+                project.setPart(key, style)
+            })
         return DisclosureGroup(title) {
             VStack(alignment: .leading, spacing: 10) {
                 sizeSlider("Size", value: size, range: range)
+                HStack(spacing: 8) {
+                    Text("Color")
+                    Spacer(minLength: 8)
+                    if project.part(key).fillHex != nil {
+                        Button("Use shared color") {
+                            var style: PartStyle = project.part(key)
+                            style.fillHex = nil
+                            project.setPart(key, style)
+                        }
+                        .font(.caption)
+                    }
+                    ColorPicker("Color", selection: colorBinding, supportsOpacity: false).labelsHidden()
+                }
                 Picker("Style", selection: outlined) {
                     Text("Filled").tag(false)
                     Text("Outlined").tag(true)

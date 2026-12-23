@@ -33,6 +33,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   (`CIRAWFilter`, scaled while decoding); which camera models work depends on the iOS version. Stars are read from
   `xmp:Rating` in the first 192 KB of the file (Nikon Z9 NEF verified); Sony keeps it in the MakerNote (tag 0x2002, `sonyRating`, checked with an ILCE-7 ARW
   whose rating a tool had set; not yet with an in-camera rating); Canon EOS R5 CR3 has `xmp:Rating` at about 33 KB (works with the XMP reader); Fuji, Panasonic, Leica still to check with sample files. Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
+- The Save button in the tool bar is a filled capsule (accent color, white text), so it cannot be mistaken for the selected tab.
 - **Photo:** pinch to zoom, drag to pan in every direction (a photo edge can reach the middle of the canvas, so a small window in an overlay can show any part of the photo; borders that appear are filled with a blurred copy and are up to you), double tap to reset. Halftime/final photos survive app termination;
   Game Day photos are stored per home team.
 - **Darkness:** Layout tool, slider for the built-in overlay (0 to 100 %): how strongly its dark gradient dims the photo. Default 100 % for halftime/final, 40 % for Game Day. Saved per post type and league (`KindLook.dim`).
@@ -142,6 +143,8 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 - Own icons (`IconItem`, shared by all leagues): import a PNG with a transparent background from Photos or Files, in the Library ("Icons") or directly in the icon sheet. They take the color of the text, or keep their own colors ("Keep the colors of my icons"). A text refers to an icon by its id, so export/import keeps the link: icons travel with the "Sponsor logos and icons" option; the image file is named after the id.
 - The icon can stand before or after the text. The four free lines are called Header, Subtitle, Extra line and Footer in the Layout tab and in the style list.
 - A short tour (`IntroView.swift`) is shown once on the first start and can be opened again in Library > About > Help.
+- The title of the Player of the Match post has the same box (color, "From logo", border, opacity, slant, rounded ends, full width) in Text > Title (`PlateEditor`, saved in `TextStyleSettings.titleItem`).
+- Player post: every part (title, first name, last name, number, stat values, stat labels) can have its own text color (`PartStyle.fillHex`); "Use shared color" returns to the color set for all texts.
 - Three starter looks (Plates, Clean, Two-tone) set these options in one tap and use the dominant color of the home logo (`LogoColor.swift`). Everything can be changed afterwards; "Back to plain design" removes it all.
 - Styled texts are drawn by `StyledText.swift`; texts without any of these options use the old drawing path unchanged. A two-row address ignores the plate and icon options.
 - Zoom out: the photo can be made smaller than the canvas (down to 25 percent), for overlays that leave little room. The rest of the canvas is filled with a blurred, darkened copy of the photo. Pinch to zoom out or in, double-tap resets.

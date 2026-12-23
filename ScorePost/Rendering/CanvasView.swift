@@ -268,7 +268,7 @@ private struct SlotView: View {
         if slot.kind.isStatValue, let shared = statValueSize { fontSize = shared }
         if slot.kind.isStatLabel, let shared = statLabelSize { fontSize = shared }
         if let item, item.needsStyledRendering, !isScore {
-            return AnyView(StyledText(text: string, fontName: project.fontName, fontSize: fontSize,
+            return AnyView(StyledText(text: string, fontName: project.fontName(for: slot.kind), fontSize: fontSize,
                                       fill: Color(hex: slot.style.fillHex),
                                       stroke: slot.style.strokeHex.map { Color(hex: $0) },
                                       strokeFraction: CGFloat(slot.style.strokeWidth),
