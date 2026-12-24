@@ -226,10 +226,12 @@ struct GameDayStylePanel: View {
                 Text("Size")
                 Slider(value: number(key, \.scale, default: 1.0), in: 0.5...1.6)
             }
+            .resetOnDoubleTap(number(key, \.scale, default: 1.0), to: 1.0)
             HStack {
                 Text("Spacing")
                 Slider(value: number(key, \.tracking, default: 0.0), in: 0...0.3)
             }
+            .resetOnDoubleTap(number(key, \.tracking, default: 0.0), to: 0.0)
 
             Button { showIconPicker = true } label: {
                 HStack {
@@ -378,10 +380,12 @@ struct PlateEditor: View {
                     Text("Opacity")
                     Slider(value: number(\.plateOpacity, default: 1.0), in: 0.2...1.0)
                 }
+                .resetOnDoubleTap(number(\.plateOpacity, default: 1.0), to: 1.0)
                 HStack {
                     Text("Slant")
                     Slider(value: number(\.skew, default: 0.0), in: 0...0.5)
                 }
+                .resetOnDoubleTap(number(\.skew, default: 0.0), to: 0.0)
                 Toggle("Rounded ends", isOn: flag(\.pill))
                 Toggle("Full width", isOn: flag(\.plateWide))
             }

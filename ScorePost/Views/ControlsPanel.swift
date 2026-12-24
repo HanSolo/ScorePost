@@ -253,10 +253,10 @@ struct ControlsPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             sizeSlider("Brightness", value: Binding(get: { project.photoBrightness },
                                                     set: { (value: Double) in project.photoBrightness = value }),
-                       range: -1...1)
+                       range: -1...1, reset: 0.0)
             sizeSlider("Contrast", value: Binding(get: { project.photoContrast },
                                                   set: { (value: Double) in project.photoContrast = value }),
-                       range: -1...1)
+                       range: -1...1, reset: 0.0)
             HStack {
                 caption("Saved for this kind of post. +1 is one stop brighter; very bright spots can clip.")
                 Spacer()
@@ -290,10 +290,13 @@ struct ControlsPanel: View {
                         .font(.caption)
                         .disabled(project.homeLogoColorHex() == nil)
                 }
+                let tintBinding: Binding<Double> = Binding<Double>(get: { project.photoTintAmount },
+                                                                   set: { (value: Double) in project.photoTintAmount = value })
                 HStack {
                     Text("Strength")
-                    Slider(value: Binding(get: { project.photoTintAmount }, set: { (value: Double) in project.photoTintAmount = value }), in: 0.1...1.0)
+                    Slider(value: tintBinding, in: 0.1...1.0)
                 }
+                .resetOnDoubleTap(tintBinding, to: 0.6)
             }
             Toggle("Colored overlay gradient", isOn: Binding(
                 get: { project.overlayHex != nil },
@@ -406,7 +409,7 @@ struct ControlsPanel: View {
 
             // How dark the built-in overlay makes the photo
             if case .builtIn = project.maskChoice {
-                sizeSlider("Darkness", value: $project.overlayDim, range: 0...1)
+                sizeSlider("Darkness", value: $project.overlayDim, range: 0...1, reset: project.template.kind == .gameDay ? 0.4 : 1.0)
             }
 
             if project.template.kind == .player {
@@ -496,7 +499,7 @@ struct ControlsPanel: View {
                 }
             }
             if project.activeSponsor != nil {
-                sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5)
+                sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5, reset: 0.22)
             }
 
             // Halftime/final: an optional second sponsor logo
@@ -515,7 +518,7 @@ struct ControlsPanel: View {
                     }
                 }
                 if project.activeSponsor2 != nil {
-                    sizeSlider("2nd size", value: $project.sponsor2Scale, range: 0.08...0.5)
+                    sizeSlider("2nd size", value: $project.sponsor2Scale, range: 0.08...0.5, reset: 0.22)
                 }
             }
 
@@ -662,7 +665,7 @@ struct ControlsPanel: View {
             partSection("Number", key: "number", fallback: 1.0, range: 0.3...1.0) {
                 sizeSlider("Visibility", value: Binding(
                     get: { project.textSettings.numberOpacity ?? 0.3 },
-                    set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0)
+                    set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0, reset: 0.3)
             }
             partSection("Stat values", key: "value", fallback: project.textSettings.scoreScale, range: 0.3...1.0) { EmptyView() }
             partSection("Stat labels", key: "label", fallback: project.textSettings.labelScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
@@ -907,7 +910,8 @@ struct ControlsPanel: View {
         )
     }
 
-    private func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    /// Slider row with a label and the value in percent. A double tap puts it back to `reset`.
+    private func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, reset: Double = 1.0) -> some View {
         HStack {
             Text(title).frame(width: 90, alignment: .leading)
             Slider(value: value, in: range)
@@ -915,6 +919,7 @@ struct ControlsPanel: View {
                 .font(.caption.monospacedDigit())
                 .frame(width: 48, alignment: .trailing)
         }
+        .resetOnDoubleTap(value, to: reset)
     }
 
     private func teamButton(_ side: TeamSide, _ team: TeamRef?) -> some View {

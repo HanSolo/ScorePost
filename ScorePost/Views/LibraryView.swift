@@ -43,6 +43,10 @@ struct LibraryView: View {
     @State private var showConfirm    = false
     @State private var confirmTitle   = ""
     @State private var confirmAction  : (() -> Void)?
+    /// New team without a logo (name only).
+    @State private var showNewTeam    = false
+    @State private var newTeamName    = ""
+    @State private var newTeamCity    = ""
 
     private var fontManager: FontManager { .shared }
 
@@ -194,6 +198,12 @@ struct LibraryView: View {
                     Menu {
                         Button("From Photos", systemImage: "photo") { startPhotos(.logos) }
                         Button("From Files", systemImage: "folder") { startImport(.logos) }
+                        Divider()
+                        Button("New team without logo…", systemImage: "textformat") {
+                            newTeamName = ""
+                            newTeamCity = ""
+                            showNewTeam = true
+                        }
                     } label: {
                         Label("Import logos", systemImage: "plus")
                     }
@@ -204,6 +214,19 @@ struct LibraryView: View {
             .onChange(of: logoItems) { _, items in
                 guard !items.isEmpty else { return }
                 Task { await importPhotoItems(items, as: photosKind) }
+            }
+            .alert("New team", isPresented: $showNewTeam) {
+                TextField("Team name", text: $newTeamName).autocorrectionDisabled()
+                TextField("City (optional)", text: $newTeamCity).autocorrectionDisabled()
+                Button("Create") {
+                    let name: String = newTeamName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty else { return }
+                    let city: String = newTeamCity.trimmingCharacters(in: .whitespacesAndNewlines)
+                    context.insert(Team(name: name, city: city, logoFileName: ""))
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Without a logo, the name is shown in its place. You can add a logo later.")
             }
             .confirmationDialog("Delete \"\(confirmTitle)\"?", isPresented: $showConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {

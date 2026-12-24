@@ -298,14 +298,18 @@ enum TransferService {
                     } else {
                         skipped += 1
                     }
-                } else if let file = storeLogo(item.logo) {
-                    let team: Team = Team(name: item.name, city: item.city, logoFileName: file, leagueID: league.id)
-                    team.id = item.id
-                    context.insert(team)
-                    teamsByID[item.id] = team
-                    added += 1
                 } else {
-                    failed += 1
+                    // A team without a logo (name only) has no image in the package
+                    let file: String? = item.logo == nil ? "" : storeLogo(item.logo)
+                    if let file {
+                        let team: Team = Team(name: item.name, city: item.city, logoFileName: file, leagueID: league.id)
+                        team.id = item.id
+                        context.insert(team)
+                        teamsByID[item.id] = team
+                        added += 1
+                    } else {
+                        failed += 1
+                    }
                 }
             }
 

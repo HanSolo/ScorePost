@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 
 struct TeamRow: View {
@@ -64,7 +65,7 @@ struct TeamPickerSheet: View {
             .overlay {
                 if teams.isEmpty {
                     ContentUnavailableView("No teams yet", systemImage: "shield",
-                                           description: Text("Import logos in the Library tab."))
+                                           description: Text("Import logos or add a team in the Library tab."))
                 }
             }
             .searchable(text: $search)
@@ -82,12 +83,33 @@ struct TeamEditView: View {
     @Bindable var team: Team
     @Query(sort: [SortDescriptor(\League.sortOrder), SortDescriptor(\League.createdAt)]) private var leagues: [League]
 
+    @State private var logoItem    : PhotosPickerItem?
+    @State private var showPhotos  = false
+    @State private var showFiles   = false
+    @State private var logoMessage : String?
+
+    private var hasLogo: Bool { LogoStore.shared.image(named: team.logoFileName) != nil }
+
     var body: some View {
         Form {
             Section {
                 if let image = LogoStore.shared.image(named: team.logoFileName) {
                     Image(uiImage: image).resizable().scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: 160)
+                } else {
+                    Text("No logo: the name is shown instead.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Menu {
+                    Button("From Photos", systemImage: "photo") { showPhotos = true }
+                    Button("From Files", systemImage: "folder") { showFiles = true }
+                } label: {
+                    Label(hasLogo ? "Change logo…" : "Add logo…", systemImage: "photo.badge.plus")
+                }
+                if hasLogo {
+                    Button("Remove logo", systemImage: "trash", role: .destructive) {
+                        LogoStore.shared.delete(team.logoFileName)
+                        team.logoFileName = ""
+                    }
                 }
             }
             Section("Details") {
@@ -108,5 +130,36 @@ struct TeamEditView: View {
         }
         .navigationTitle(team.name)
         .navigationBarTitleDisplayMode(.inline)
+        .photosPicker(isPresented: $showPhotos, selection: $logoItem, matching: .images)
+        .onChange(of: logoItem) { _, item in
+            guard let item else { return }
+            Task {
+                defer { logoItem = nil }
+                if let data = try? await item.loadTransferable(type: Data.self) { await setLogo(data) }
+            }
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            let scoped: Bool = url.startAccessingSecurityScopedResource()
+            let data: Data? = try? Data(contentsOf: url)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            if let data { Task { await setLogo(data) } }
+        }
+        .alert("ScorePost", isPresented: Binding(get: { logoMessage != nil }, set: { if !$0 { logoMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(logoMessage ?? "")
+        }
+    }
+
+    /// Normalizes the image like an imported logo and replaces the current one.
+    private func setLogo(_ data: Data) async {
+        let png: Data? = await Task.detached(priority: .userInitiated) { LogoProcessor.normalizedPNG(from: data) }.value
+        guard let png, let file = try? LogoStore.shared.save(pngData: png) else {
+            logoMessage = "The image could not be used."
+            return
+        }
+        LogoStore.shared.delete(team.logoFileName)
+        team.logoFileName = file
     }
 }

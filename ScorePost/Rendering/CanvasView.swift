@@ -254,6 +254,15 @@ private struct SlotView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
+        } else if let team, !team.name.isEmpty {
+            // No logo: the name stands in its place
+            let ts: TextStyleSettings = project.textSettings
+            GeometryReader { (geo: GeometryProxy) in
+                TeamNameLogo(name: team.name, fontName: project.fontName,
+                             fill: Color(hex: ts.fillHex),
+                             stroke: ts.outline ? Color(hex: ts.strokeHex) : nil,
+                             size: geo.size)
+            }
         } else {
             Color.clear
         }
