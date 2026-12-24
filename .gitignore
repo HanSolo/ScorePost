@@ -61,3 +61,4 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 /ScorePost.xcodeproj/project.xcworkspace/xcuserdata/hansolo.xcuserdatad/UserInterfaceState.xcuserstate
+.DS_Store
