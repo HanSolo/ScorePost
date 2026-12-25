@@ -232,7 +232,8 @@ final class EditorProject {
             let kind = result.slots[i].kind
             var style = result.slots[i].style
             style.fillHex = ts.fillHex
-            if template.kind == .player, let key = kind.partKey, let own = part(key).fillHex { style.fillHex = own }
+            let own: PartStyle = ownLook(for: kind)
+            if let ownFill = own.fillHex { style.fillHex = ownFill }
             if kind != .separator {
                 if !ts.outline { style.strokeHex = nil } else if style.strokeHex != nil { style.strokeHex = ts.strokeHex }
                 // The title scales through its frame (below), so the frame always shows its real size
@@ -252,7 +253,7 @@ final class EditorProject {
                         case .dateTime, .time      : factor = ts.dateScale ?? 1.0
                         case .versus               : factor = ts.vsScale ?? 1.0
                         case .address              : factor = ts.addressScale ?? 1.0
-                        case .homeName, .awayName, .text1, .text2, .text3, .text4: factor = 1.0
+                        case .homeName, .awayName, .text1, .text2, .text3, .text4, .text5: factor = 1.0
                         default                    : factor = ts.textScale
                     }
                     }
@@ -291,8 +292,15 @@ final class EditorProject {
                 }
             }
             if !kind.isScore, kind != .separator {
-                let own: Bool? = template.kind == .player ? kind.partKey.flatMap { (key: String) -> Bool? in part(key).outlined } : nil
-                if own ?? (ts.textOutlined == true) { style.hollow = true }
+                if own.outlined ?? (ts.textOutlined == true) { style.hollow = true }
+                // Own border: on (own or shared color), off, or only another color for the border that is there anyway
+                if own.border == true {
+                    style.strokeHex = own.strokeHex ?? ts.strokeHex
+                } else if own.border == false {
+                    style.strokeHex = nil
+                } else if let ownStroke = own.strokeHex, style.strokeHex != nil {
+                    style.strokeHex = ownStroke
+                }
             }
             if kind == .address {
                 // A long address that would shrink a lot goes on two centered rows; the frame grows upwards
@@ -300,7 +308,7 @@ final class EditorProject {
                 let rect: NormalizedRect = result.slots[i].rect
                 let wide: CGFloat = CGFloat(rect.width) * canvas.width
                 let size: CGFloat = CGFloat(rect.height) * canvas.height * CGFloat(style.fontScale)
-                if AddressWrap.needsTwoLines(text: address, fontName: fontName, fontSize: size, width: wide) {
+                if AddressWrap.needsTwoLines(text: address, fontName: fontName(for: kind), fontSize: size, width: wide) {
                     style.twoLines = true
                     result.slots[i].rect.y      -= rect.height
                     result.slots[i].rect.height *= 2
@@ -363,9 +371,41 @@ final class EditorProject {
         textSettings = settings
     }
 
+    /// The key of the text part a slot belongs to in `ownLook`/`setOwnLook`: a Game Day item key, or a part key.
+    private func lookKey(for kind: SlotKind) -> String? {
+        template.kind == .gameDay ? kind.styleKey : kind.partKey
+    }
+
+    /// Own look (font, color, border, outline) of the part a slot belongs to. Game Day keeps it in the item styles of the
+    /// home team, the other kinds of post in the text settings. Every field nil = the shared setting.
+    func ownLook(for kind: SlotKind) -> PartStyle {
+        guard let key = lookKey(for: kind) else { return PartStyle() }
+        return partLook(key)
+    }
+
+    /// Own look of one part by key (a Game Day item key or a part key).
+    func partLook(_ key: String) -> PartStyle {
+        guard template.kind == .gameDay else { return part(key) }
+        let item: ItemStyle = itemStyle(key)
+        return PartStyle(fontName: item.fontName, scale: item.scale, outlined: item.outlined, fillHex: item.fillHex,
+                         border: item.border, strokeHex: item.strokeHex)
+    }
+
+    func setPartLook(_ look: PartStyle, key: String) {
+        guard template.kind == .gameDay else { setPart(key, look); return }
+        var item: ItemStyle = itemStyle(key)
+        item.scale     = look.scale
+        item.fontName  = look.fontName
+        item.outlined  = look.outlined
+        item.fillHex   = look.fillHex
+        item.border    = look.border
+        item.strokeHex = look.strokeHex
+        setItemStyle(item, key: key)
+    }
+
     /// Font a slot is drawn with: the own font of its part (player post), else the text or score font.
     func fontName(for kind: SlotKind) -> String {
-        if template.kind == .player, let key = kind.partKey, let own = part(key).fontName { return own }
+        if let own = ownLook(for: kind).fontName { return own }
         return kind.usesScoreFont ? scoreFontName : fontName
     }
 
@@ -391,7 +431,7 @@ final class EditorProject {
                                     logosAbove: logosAboveActive,
                                     showVersus: !freeLogos || freeVersus,
                                     names: template.kind == .gameDay && !logosVertical ? namesMode : .off,
-                                    extras: (0..<4).map { (index: Int) -> Bool in template.kind == .gameDay && extraActive(index) })
+                                    extras: (0..<5).map { (index: Int) -> Bool in template.kind == .gameDay && extraActive(index) })
         if template.kind == .gameDay {
             result.slots = SampleTemplates.gameDaySlots(format, vertical: logosVertical, options: options)
         } else if template.kind == .player {
@@ -641,7 +681,9 @@ final class EditorProject {
         if !custom.isEmpty { return custom }
         let settings: TextStyleSettings = textSettings
         return PostDateFormat.dateString(date,
-                                         style: PostDateStyle(rawValue: settings.dateStyle ?? "") ?? .numeric)
+                                         style: PostDateStyle(rawValue: settings.dateStyle ?? "") ?? .numeric,
+                                         pattern: settings.datePattern,
+                                         language: PostDateLanguage(rawValue: settings.dateLanguage ?? "") ?? .en)
     }
 
     var timeString: String {
@@ -649,15 +691,17 @@ final class EditorProject {
         if !custom.isEmpty { return custom }
         let settings: TextStyleSettings = textSettings
         return PostDateFormat.timeString(date,
-                                         style: PostTimeStyle(rawValue: settings.timeStyle ?? "") ?? .h24)
+                                         style: PostTimeStyle(rawValue: settings.timeStyle ?? "") ?? .h24,
+                                         pattern: settings.timePattern,
+                                         language: PostDateLanguage(rawValue: settings.dateLanguage ?? "") ?? .en)
     }
 
-    /// The four free text lines (index 0...3) and whether each is switched on.
+    /// The five free text lines (index 0...4) and whether each is switched on.
     var extraTexts: [String] {
         get {
             var list: [String] = gameDaySetups[setupKey]?.extraTexts ?? []
-            while list.count < 4 { list.append("") }
-            return Array(list.prefix(4))
+            while list.count < 5 { list.append("") }
+            return Array(list.prefix(5))
         }
         set { gameDaySetups[setupKey, default: GameDaySetup()].extraTexts = newValue; saveSetups() }
     }
@@ -665,25 +709,26 @@ final class EditorProject {
     var extraOn: [Bool] {
         get {
             var list: [Bool] = gameDaySetups[setupKey]?.extraOn ?? []
-            while list.count < 4 { list.append(true) }
-            return Array(list.prefix(4))
+            while list.count < 5 { list.append(true) }
+            return Array(list.prefix(5))
         }
         set { gameDaySetups[setupKey, default: GameDaySetup()].extraOn = newValue; saveSetups() }
     }
 
     /// Shown only when switched on and not empty.
     func extraActive(_ index: Int) -> Bool {
-        guard index >= 0, index < 4 else { return false }
+        guard index >= 0, index < 5 else { return false }
         return extraOn[index] && !extraTexts[index].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Text of a free line slot (.text1 ... .text4).
+    /// Text of a free line slot (.text1 ... .text5).
     func extraText(for kind: SlotKind) -> String {
         switch kind {
             case .text1 : return extraTexts[0]
             case .text2 : return extraTexts[1]
             case .text3 : return extraTexts[2]
             case .text4 : return extraTexts[3]
+            case .text5 : return extraTexts[4]
             default     : return ""
         }
     }

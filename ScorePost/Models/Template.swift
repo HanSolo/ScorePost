@@ -38,7 +38,7 @@ nonisolated struct NormalizedRect: Codable, Hashable {
 enum SlotKind: String, Codable, CaseIterable {
     case homeLogo, awayLogo, homeScore, awayScore, title, dateTime, time, address, versus, separator, sponsor, sponsor2
     /// Game day: team names under or above the logos, and four free text lines.
-    case homeName, awayName, text1, text2, text3, text4
+    case homeName, awayName, text1, text2, text3, text4, text5
     /// Player of the match: first and last name, jersey number, and up to six statistics (value above, label below).
     case firstName, lastName, number
     case val1, val2, val3, val4, val5, val6
@@ -77,6 +77,7 @@ enum SlotKind: String, Codable, CaseIterable {
             case .firstName : return "first"
             case .lastName  : return "last"
             case .number    : return "number"
+            case .versus    : return "versus"
             default         : return isStatValue ? "value" : (isStatLabel ? "label" : nil)
         }
     }
@@ -99,6 +100,7 @@ enum SlotKind: String, Codable, CaseIterable {
             case .text2                 : return ItemKey.extra(2)
             case .text3                 : return ItemKey.extra(3)
             case .text4                 : return ItemKey.extra(4)
+            case .text5                 : return ItemKey.extra(5)
             default                     : return nil
         }
     }
@@ -128,6 +130,7 @@ enum SlotKind: String, Codable, CaseIterable {
             case .text2    : return .text2
             case .text3    : return .text3
             case .text4    : return .text4
+            case .text5    : return .text5
             case .firstName: return .firstName
             case .lastName : return .lastName
             case .number   : return .number
@@ -195,7 +198,7 @@ nonisolated struct LayoutOptions {
     /// Game day: team names under or above the logos (side by side logos only).
     var names        : NameMode = .off
     /// Game day: which of the four free text lines are shown.
-    var extras       : [Bool]   = [false, false, false, false]
+    var extras       : [Bool]   = [false, false, false, false, false]
 }
 
 
@@ -205,7 +208,7 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
     /// Halftime/final: an optional second sponsor logo.
     case sponsor2
     /// Game day: the four free text lines.
-    case text1, text2, text3, text4
+    case text1, text2, text3, text4, text5
     /// Halftime/final: each logo and score, and the line or "vs" between the scores, move on their own.
     case homeLogo, awayLogo, homeScore, awayScore, divider
     /// Player of the match: first name, last name, the big jersey number and the six statistic blocks.
@@ -226,6 +229,7 @@ enum MoveTarget: String, Codable, CaseIterable, Identifiable {
             case .text2     : return "Subtitle"
             case .text3     : return "Extra line"
             case .text4     : return "Footer"
+            case .text5     : return "Extra line 2"
             case .homeLogo  : return "Home logo"
             case .awayLogo  : return "Away logo"
             case .homeScore : return "Home score"

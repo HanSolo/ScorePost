@@ -470,11 +470,12 @@ enum SampleTemplates {
             CGRect(x: margin, y: H * 0.022,                 width: W - 2 * margin, height: lineH),
             CGRect(x: margin, y: titleY + titleH + H * 0.004, width: W - 2 * margin, height: lineH),
             CGRect(x: margin, y: min(belowY + H * 0.01, H * 0.90), width: W - 2 * margin, height: lineH),
-            CGRect(x: margin, y: H * 0.93,                  width: W - 2 * margin, height: lineH)
+            CGRect(x: margin, y: H * 0.93,                  width: W - 2 * margin, height: lineH),
+            CGRect(x: margin, y: min(belowY + H * 0.054, H * 0.88), width: W - 2 * margin, height: lineH)
         ]
-        let kinds: [SlotKind] = [.text1, .text2, .text3, .text4]
+        let kinds: [SlotKind] = [.text1, .text2, .text3, .text4, .text5]
         var result: [Slot] = []
-        for index in 0..<4 where index < on.count && on[index] {
+        for index in 0..<5 where index < on.count && on[index] {
             result.append(slot(kinds[index], frames[index], in: size, style: style))
         }
         return result

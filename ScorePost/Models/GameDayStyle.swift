@@ -42,6 +42,12 @@ struct ItemStyle: Codable, Hashable {
     var rules          : Bool?
     /// Own size on top of the shared sizes.
     var scale          : Double?
+    /// Own font (PostScript name, empty = system font), outline instead of fill, and border. nil = the shared settings.
+    var fontName       : String?
+    var outlined       : Bool?
+    /// Border (dark edge around filled letters): nil = shared setting, true = on, false = off; own color.
+    var border         : Bool?
+    var strokeHex      : String?
 
     /// true if the text needs the extended drawing (plain texts keep the simple, proven drawing).
     var needsStyledRendering: Bool {
@@ -80,6 +86,7 @@ enum VersusMode: String, CaseIterable, Identifiable {
 
 enum PostDateStyle: String, CaseIterable, Identifiable {
     case numeric, short, usNumeric, usShort, dayFirstSlash, iso, long, longDayFirst, weekdayLong, weekdayShort
+    case dayMonthYear, monthDayYear
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -93,6 +100,35 @@ enum PostDateStyle: String, CaseIterable, Identifiable {
             case .longDayFirst : return "19 December"
             case .weekdayLong  : return "Saturday, December 19"
             case .weekdayShort : return "Sat, Dec 19"
+            case .dayMonthYear : return "19 December 2026"
+            case .monthDayYear : return "December 19, 2026"
+        }
+    }
+}
+
+
+/// Languages of the month and weekday names in the date.
+enum PostDateLanguage: String, CaseIterable, Identifiable {
+    case en, de, nl, fr, es, it
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+            case .en : return "English"
+            case .de : return "German"
+            case .nl : return "Dutch"
+            case .fr : return "French"
+            case .es : return "Spanish"
+            case .it : return "Italian"
+        }
+    }
+    var localeID: String {
+        switch self {
+            case .en : return "en_US"
+            case .de : return "de_DE"
+            case .nl : return "nl_NL"
+            case .fr : return "fr_FR"
+            case .es : return "es_ES"
+            case .it : return "it_IT"
         }
     }
 }
@@ -155,6 +191,7 @@ enum ItemKey {
             case .text2    : return extra(2)
             case .text3    : return extra(3)
             case .text4    : return extra(4)
+            case .text5    : return extra(5)
             default        : return nil
         }
     }
@@ -172,6 +209,7 @@ enum ItemKey {
             case extra(2) : return "Subtitle"
             case extra(3) : return "Extra line"
             case extra(4) : return "Footer"
+            case extra(5) : return "Extra line 2"
             default      : return key
         }
     }

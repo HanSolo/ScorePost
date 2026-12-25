@@ -30,7 +30,27 @@ enum PostDateFormat {
         return created
     }
 
-    static func dateString(_ date: Date, style: PostDateStyle) -> String {
+    /// The date: an own pattern wins over the style. Month and weekday names follow the language.
+    static func dateString(_ date: Date, style: PostDateStyle, pattern own: String?, language: PostDateLanguage) -> String {
+        let custom: String = (own ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty {
+            let text: String = formatter(custom, locale: language.localeID).string(from: date)
+            if !text.isEmpty { return text }
+        }
+        return dateString(date, style: style, language: language)
+    }
+
+    /// The time: an own pattern wins over the style.
+    static func timeString(_ date: Date, style: PostTimeStyle, pattern own: String?, language: PostDateLanguage) -> String {
+        let custom: String = (own ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty {
+            let text: String = formatter(custom, locale: language.localeID).string(from: date)
+            if !text.isEmpty { return text }
+        }
+        return timeString(date, style: style)
+    }
+
+    static func dateString(_ date: Date, style: PostDateStyle, language: PostDateLanguage = .en) -> String {
         let pattern: String
         switch style {
             case .numeric      : pattern = "dd.MM.yyyy"
@@ -43,8 +63,10 @@ enum PostDateFormat {
             case .long         : pattern = "MMMM d"
             case .weekdayLong  : pattern = "EEEE, MMMM d"
             case .weekdayShort : pattern = "EEE, MMM d"
+            case .dayMonthYear : pattern = "dd MMMM yyyy"
+            case .monthDayYear : pattern = "MMMM d, yyyy"
         }
-        return formatter(pattern, locale: "en_US").string(from: date)
+        return formatter(pattern, locale: language.localeID).string(from: date)
     }
 
     static func timeString(_ date: Date, style: PostTimeStyle) -> String {

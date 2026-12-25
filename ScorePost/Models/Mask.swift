@@ -189,6 +189,9 @@ struct TextStyleSettings: Codable, Equatable {
     var dateStyle         : String?
     var timeStyle         : String?
     var dateLanguage      : String?
+    /// Own date and time patterns (Unicode date format, e.g. "dd MMMM yyyy" or "HH:mm 'Uhr'"). Empty or nil = use the style.
+    var datePattern       : String?
+    var timePattern       : String?
     /// Player of the match: size of the two name lines, of the stat labels, and how visible the big number is.
     var nameScale         : Double?
     /// Player post: own font, size and outline for title, first name, last name, number, stat values and labels
@@ -207,6 +210,9 @@ struct PartStyle: Codable, Equatable {
     var outlined : Bool?
     /// Own text color (hex). nil = the shared color.
     var fillHex  : String?
+    /// Border (dark edge around filled letters): nil = shared setting, true = on, false = off; own color.
+    var border   : Bool?
+    var strokeHex: String?
 }
 
 

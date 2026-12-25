@@ -97,7 +97,7 @@ struct CanvasView: View {
             let r: CGRect = slot.rect.rect(in: canvas)
             let maxSize: CGFloat = r.height * CGFloat(slot.style.fontScale)
             guard !string.isEmpty else { continue }
-            var wide: CGFloat = ScoreFontFitter.textWidth(text: string, fontName: project.fontName, size: reference)
+            var wide: CGFloat = ScoreFontFitter.textWidth(text: string, fontName: project.fontName(for: slot.kind), size: reference)
             wide += CGFloat(item.tracking ?? 0) * reference * CGFloat(string.count)
             wide += reference * CGFloat(slot.style.strokeWidth) * 2
             if item.plateHex != nil { wide += reference }                  // plate padding
@@ -218,7 +218,7 @@ private struct SlotView: View {
             case .time      : text(project.timeString, r)
             case .homeName  : text(project.homeTeam?.name ?? "", r)
             case .awayName  : text(project.awayTeam?.name ?? "", r)
-            case .text1, .text2, .text3, .text4: text(project.extraText(for: slot.kind), r)
+            case .text1, .text2, .text3, .text4, .text5: text(project.extraText(for: slot.kind), r)
             case .address   :
                 if slot.style.twoLines == true, let rows = AddressWrap.split(project.address) {
                     let half = CGRect(x: 0, y: 0, width: r.width, height: r.height / 2)

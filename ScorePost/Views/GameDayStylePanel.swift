@@ -85,7 +85,7 @@ struct GameDayStylePanel: View {
 
     private var textLines: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(0..<4, id: \.self) { (index: Int) in
+            ForEach(0..<5, id: \.self) { (index: Int) in
                 HStack(spacing: 8) {
                     Toggle("", isOn: onBinding(index)).labelsHidden()
                     TextField(extraPlaceholder(index), text: extraBinding(index))
@@ -94,7 +94,7 @@ struct GameDayStylePanel: View {
                         .focused($focused)
                 }
             }
-            caption("Header, subtitle, extra line and footer. Empty lines are not shown. Move them in the Layout tab.")
+            caption("Header, subtitle, two extra lines and footer. Empty lines are not shown. Move them in the Layout tab.")
         }
     }
 
@@ -103,6 +103,7 @@ struct GameDayStylePanel: View {
             case 0  : return "Header (top)"
             case 1  : return "Subtitle (under the title)"
             case 2  : return "Extra line (under the address)"
+            case 4  : return "Extra line 2 (under the extra line)"
             default : return "Footer (bottom)"
         }
     }
@@ -168,6 +169,25 @@ struct GameDayStylePanel: View {
                 }
                 .labelsHidden()
             }
+            HStack {
+                Text("Language")
+                Spacer()
+                Picker("Language", selection: languageBinding) {
+                    ForEach(PostDateLanguage.allCases) { (language: PostDateLanguage) in Text(language.title).tag(language) }
+                }
+                .labelsHidden()
+            }
+            TextField("Own date pattern (e.g. dd MMMM yyyy)", text: patternBinding(\.datePattern))
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .focused($focused)
+            TextField("Own time pattern (e.g. HH:mm 'Uhr')", text: patternBinding(\.timePattern))
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .focused($focused)
+            caption("Pattern letters: dd day, MMMM month name, MMM short month, yyyy year, EEEE weekday, HH hour, mm minute. Fixed text goes in 'single quotes'. Month and weekday names follow the language. A pattern replaces the style above; capitals are switched on per text under \"Style of one text\" below.")
             TextField("Own date text (e.g. TONIGHT)", text: Binding(get: { project.dateText }, set: { (value: String) in project.dateText = value }))
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
@@ -176,8 +196,26 @@ struct GameDayStylePanel: View {
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .focused($focused)
-            caption("Own texts replace the formatted date or time.")
+            caption("Own texts replace the formatted date or time completely.")
         }
+    }
+
+    private var languageBinding: Binding<PostDateLanguage> {
+        Binding(get: { PostDateLanguage(rawValue: project.textSettings.dateLanguage ?? "") ?? .en },
+                set: { (value: PostDateLanguage) in
+                    var settings: TextStyleSettings = project.textSettings
+                    settings.dateLanguage = value == .en ? nil : value.rawValue
+                    project.textSettings = settings
+                })
+    }
+
+    private func patternBinding(_ keyPath: WritableKeyPath<TextStyleSettings, String?>) -> Binding<String> {
+        Binding(get: { project.textSettings[keyPath: keyPath] ?? "" },
+                set: { (value: String) in
+                    var settings: TextStyleSettings = project.textSettings
+                    settings[keyPath: keyPath] = value.isEmpty ? nil : value
+                    project.textSettings = settings
+                })
     }
 
     private var dateStyleBinding: Binding<PostDateStyle> {
@@ -202,7 +240,7 @@ struct GameDayStylePanel: View {
 
     private var keys: [String] {
         [ItemKey.title, ItemKey.date, ItemKey.time, ItemKey.address, ItemKey.versus, ItemKey.names,
-         ItemKey.extra(1), ItemKey.extra(2), ItemKey.extra(3), ItemKey.extra(4)]
+         ItemKey.extra(1), ItemKey.extra(2), ItemKey.extra(3), ItemKey.extra(4), ItemKey.extra(5)]
     }
 
     private var itemEditor: some View {

@@ -584,8 +584,19 @@ struct ControlsPanel: View {
     // MARK: Texts page
 
     private var textsPage: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Filled, or only the outline of the letters (transparent fill)
+        let isGameDay: Bool = project.template.kind == .gameDay
+        return VStack(alignment: .leading, spacing: 12) {
+            // Shared color and border: every text without its own settings below follows these
+            HStack(spacing: 12) {
+                Text("All texts").frame(width: 56, alignment: .leading)
+                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
+                Spacer()
+                Text("Border")
+                Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                    .labelsHidden()
+                    .disabled(!project.textSettings.outline)
+            }
             HStack(spacing: 12) {
                 Text("Style").frame(width: 56, alignment: .leading)
                 Picker("Style", selection: outlinedBinding(\.textOutlined)) {
@@ -593,33 +604,9 @@ struct ControlsPanel: View {
                     Text("Outlined").tag(true)
                 }
                 .pickerStyle(.segmented)
-                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false)
-                    .labelsHidden()
             }
-
-            // A dark edge around filled letters (not used for outlined letters)
-            if !(project.textSettings.textOutlined == true) {
-                HStack(spacing: 12) {
-                    Text("Border").frame(width: 56, alignment: .leading)
-                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
-                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                        .labelsHidden()
-                        .disabled(!project.textSettings.outline)
-                    Spacer()
-                }
-            }
-
-            sizeSlider("Title size", value: $project.textSettings.textScale, range: 0.3...2.5)
-            if project.template.kind == .gameDay {
-                sizeSlider("Date & time", value: scaleBinding(\.dateScale), range: 0.3...2.5)
-                sizeSlider("\"vs\" size", value: scaleBinding(\.vsScale), range: 0.3...2.5)
-                sizeSlider("Address", value: scaleBinding(\.addressScale), range: 0.3...2.5)
-            } else if project.logosAboveActive {
-                sizeSlider("\"vs\" size", value: scaleBinding(\.vsScale), range: 0.3...2.5)
-            }
-
             HStack(spacing: 8) {
-                Text(project.template.kind == .gameDay ? "Font" : "Title font")
+                Text("Font")
                 Spacer(minLength: 8)
                 fontMenu(label: fontLabel(project.fontName, same: nil)) {
                     Picker("Font", selection: $project.fontName) {
@@ -629,7 +616,23 @@ struct ControlsPanel: View {
                 }
             }
 
-            if project.template.kind == .gameDay {
+            partSection("Title", key: ItemKey.title, fallback: 1.0, range: 0.3...2.5,
+                        sizeBinding: $project.textSettings.textScale) { EmptyView() }
+            if isGameDay {
+                partSection("Date", key: ItemKey.date, fallback: 1.0, range: 0.3...2.5,
+                            sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
+                partSection("Time", key: ItemKey.time, fallback: 1.0, range: 0.3...2.5,
+                            sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
+                partSection("Address", key: ItemKey.address, fallback: 1.0, range: 0.3...2.5,
+                            sizeBinding: scaleBinding(\.addressScale)) { EmptyView() }
+                partSection("\"vs\"", key: ItemKey.versus, fallback: 1.0, range: 0.3...2.5,
+                            sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
+                partSection("Team names", key: ItemKey.names, fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Header", key: ItemKey.extra(1), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Subtitle", key: ItemKey.extra(2), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Extra line", key: ItemKey.extra(3), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Footer", key: ItemKey.extra(4), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Extra line 2", key: ItemKey.extra(5), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
                 HStack {
                     Spacer()
                     Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
@@ -637,6 +640,9 @@ struct ControlsPanel: View {
                     }
                     .font(.footnote)
                 }
+            } else if project.logosAboveActive {
+                partSection("\"vs\"", key: "versus", fallback: 1.0, range: 0.3...2.5,
+                            sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
             }
         }
     }
@@ -679,38 +685,52 @@ struct ControlsPanel: View {
         }
     }
 
-    /// One part of the player post: its own font, size and filled/outlined look.
+    /// One text of a post: its own size, color, filled/outlined look, border and font (the same controls for every kind of post).
     private func partSection<Extra: View>(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>,
                                           sizeBinding: Binding<Double>? = nil,
                                           @ViewBuilder extra: () -> Extra) -> some View {
         let inner: Extra = extra()
         let size: Binding<Double> = sizeBinding ?? Binding<Double>(
-            get: { project.part(key).scale ?? fallback },
+            get: { project.partLook(key).scale ?? fallback },
             set: { (value: Double) in
-                var style: PartStyle = project.part(key)
+                var style: PartStyle = project.partLook(key)
                 style.scale = value
-                project.setPart(key, style)
+                project.setPartLook(style, key: key)
             })
         let outlined: Binding<Bool> = Binding<Bool>(
-            get: { project.part(key).outlined ?? (project.textSettings.textOutlined == true) },
+            get: { project.partLook(key).outlined ?? (project.textSettings.textOutlined == true) },
             set: { (value: Bool) in
-                var style: PartStyle = project.part(key)
+                var style: PartStyle = project.partLook(key)
                 style.outlined = value
-                project.setPart(key, style)
+                project.setPartLook(style, key: key)
             })
         let font: Binding<String?> = Binding<String?>(
-            get: { project.part(key).fontName },
+            get: { project.partLook(key).fontName },
             set: { (value: String?) in
-                var style: PartStyle = project.part(key)
+                var style: PartStyle = project.partLook(key)
                 style.fontName = value
-                project.setPart(key, style)
+                project.setPartLook(style, key: key)
             })
         let colorBinding: Binding<Color> = Binding<Color>(
-            get: { Color(hex: project.part(key).fillHex ?? project.textSettings.fillHex) },
+            get: { Color(hex: project.partLook(key).fillHex ?? project.textSettings.fillHex) },
             set: { (value: Color) in
-                var style: PartStyle = project.part(key)
+                var style: PartStyle = project.partLook(key)
                 style.fillHex = value.hexString
-                project.setPart(key, style)
+                project.setPartLook(style, key: key)
+            })
+        let borderOn: Binding<Bool> = Binding<Bool>(
+            get: { project.partLook(key).border ?? project.textSettings.outline },
+            set: { (value: Bool) in
+                var style: PartStyle = project.partLook(key)
+                style.border = value == project.textSettings.outline ? nil : value
+                project.setPartLook(style, key: key)
+            })
+        let borderColor: Binding<Color> = Binding<Color>(
+            get: { Color(hex: project.partLook(key).strokeHex ?? project.textSettings.strokeHex) },
+            set: { (value: Color) in
+                var style: PartStyle = project.partLook(key)
+                style.strokeHex = value.hexString
+                project.setPartLook(style, key: key)
             })
         return DisclosureGroup(title) {
             VStack(alignment: .leading, spacing: 10) {
@@ -718,11 +738,11 @@ struct ControlsPanel: View {
                 HStack(spacing: 8) {
                     Text("Color")
                     Spacer(minLength: 8)
-                    if project.part(key).fillHex != nil {
+                    if project.partLook(key).fillHex != nil {
                         Button("Use shared color") {
-                            var style: PartStyle = project.part(key)
+                            var style: PartStyle = project.partLook(key)
                             style.fillHex = nil
-                            project.setPart(key, style)
+                            project.setPartLook(style, key: key)
                         }
                         .font(.caption)
                     }
@@ -733,6 +753,24 @@ struct ControlsPanel: View {
                     Text("Outlined").tag(true)
                 }
                 .pickerStyle(.segmented)
+                if !outlined.wrappedValue {
+                    HStack(spacing: 8) {
+                        Text("Border")
+                        Spacer(minLength: 8)
+                        if project.partLook(key).strokeHex != nil {
+                            Button("Use shared color") {
+                                var style: PartStyle = project.partLook(key)
+                                style.strokeHex = nil
+                                project.setPartLook(style, key: key)
+                            }
+                            .font(.caption)
+                        }
+                        ColorPicker("Border color", selection: borderColor, supportsOpacity: false)
+                            .labelsHidden()
+                            .disabled(!borderOn.wrappedValue)
+                        Toggle("Border", isOn: borderOn).labelsHidden()
+                    }
+                }
                 HStack(spacing: 8) {
                     Text("Font")
                     Spacer(minLength: 8)
