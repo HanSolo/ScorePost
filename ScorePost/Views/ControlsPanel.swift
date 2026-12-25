@@ -618,7 +618,7 @@ struct ControlsPanel: View {
             }
 
             partSection("Title", key: ItemKey.title, fallback: 1.0, range: 0.3...2.5,
-                        sizeBinding: $project.textSettings.textScale) { EmptyView() }
+                        sizeBinding: $project.textSettings.textScale, rotatable: true) { EmptyView() }
             if isGameDay {
                 partSection("Date", key: ItemKey.date, fallback: 1.0, range: 0.3...2.5,
                             sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
@@ -630,7 +630,7 @@ struct ControlsPanel: View {
                             sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
                 partSection("Team names", key: ItemKey.names, fallback: 1.0, range: 0.3...2.5) { EmptyView() }
                 partSection("Header", key: ItemKey.extra(1), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                partSection("Subtitle", key: ItemKey.extra(2), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                partSection("Subtitle", key: ItemKey.extra(2), fallback: 1.0, range: 0.3...2.5, rotatable: true) { EmptyView() }
                 partSection("Extra line", key: ItemKey.extra(3), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
                 partSection("Footer", key: ItemKey.extra(4), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
                 partSection("Extra line 2", key: ItemKey.extra(5), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
@@ -664,7 +664,7 @@ struct ControlsPanel: View {
                     .disabled(!project.textSettings.outline)
             }
             partSection("Title", key: "title", fallback: 1.0, range: 0.3...2.5,
-                        sizeBinding: $project.textSettings.textScale) {
+                        sizeBinding: $project.textSettings.textScale, rotatable: true) {
                 PlateEditor(project: project, key: ItemKey.playerTitle)
             }
             partSection("First name", key: "first", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
@@ -689,6 +689,7 @@ struct ControlsPanel: View {
     /// One text of a post: its own size, color, filled/outlined look, border and font (the same controls for every kind of post).
     private func partSection<Extra: View>(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>,
                                           sizeBinding: Binding<Double>? = nil,
+                                          rotatable: Bool = false,
                                           @ViewBuilder extra: () -> Extra) -> some View {
         let inner: Extra = extra()
         let size: Binding<Double> = sizeBinding ?? Binding<Double>(
@@ -733,9 +734,25 @@ struct ControlsPanel: View {
                 style.strokeHex = value.hexString
                 project.setPartLook(style, key: key)
             })
+        let turns: Binding<Int> = Binding<Int>(
+            get: { ((project.partLook(key).turns ?? 0) % 4 + 4) % 4 },
+            set: { (value: Int) in
+                var style: PartStyle = project.partLook(key)
+                style.turns = value == 0 ? nil : value
+                project.setPartLook(style, key: key)
+            })
         return DisclosureGroup(title) {
             VStack(alignment: .leading, spacing: 10) {
                 sizeSlider("Size", value: size, range: range)
+                if rotatable {
+                    Picker("Rotation", selection: turns) {
+                        Text("0°").tag(0)
+                        Text("90°").tag(1)
+                        Text("180°").tag(2)
+                        Text("270°").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+                }
                 HStack(spacing: 8) {
                     Text("Color")
                     Spacer(minLength: 8)

@@ -265,6 +265,8 @@ struct SlotStyle: Codable, Hashable {
     var hollow      : Bool?
     /// Address only: show on two centered rows (the frame is twice as high, the font size stays).
     var twoLines    : Bool?
+    /// Rotation in quarter turns clockwise (the frame of the slot is already turned). nil = 0.
+    var turns       : Int?
 }
 
 

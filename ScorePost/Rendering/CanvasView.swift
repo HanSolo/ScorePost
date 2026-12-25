@@ -193,13 +193,22 @@ private struct SlotView: View {
 
     var body: some View {
         let r = slot.rect.rect(in: canvas)
+        let turns: Int = ((slot.style.turns ?? 0) % 4 + 4) % 4
+        // A quarter turn: the text is laid out in the turned frame (long side horizontal), then rotated around its center
+        let layout: CGRect = turns % 2 == 1 ? CGRect(x: 0, y: 0, width: r.height, height: r.width) : r
         ZStack {
             if slot.kind.isScore, let hex = slot.style.boxHex, let box = scoreBoxSize {
                 Rectangle()
                     .fill(Color(hex: hex))
                     .frame(width: box.width, height: box.height)
             }
-            content(r)
+            if turns == 0 {
+                content(r)
+            } else {
+                content(layout)
+                    .frame(width: layout.width, height: layout.height)
+                    .rotationEffect(.degrees(Double(turns) * 90.0))
+            }
         }
         .opacity(slot.kind == .number ? (project.textSettings.numberOpacity ?? 0.3) : 1.0)
         .frame(width: r.width, height: r.height)

@@ -324,6 +324,29 @@ final class EditorProject {
                 let item: ItemStyle = itemStyle(ItemKey.playerTitle)
                 style.item = item == ItemStyle() ? nil : item
             }
+            // Rotated text (title, subtitle): the frame turns around its center. For a quarter turn it becomes
+            // as long as the text, so the selection frame and the touch area fit the text.
+            let turns: Int = ((own.turns ?? 0) % 4 + 4) % 4
+            if turns != 0, kind == .title || kind == .text2 {
+                style.turns = turns
+                if turns % 2 == 1 {
+                    let canvas: CGSize = format.size
+                    let old: NormalizedRect = result.slots[i].rect
+                    let heightPx: CGFloat = CGFloat(old.height) * canvas.height
+                    let fontPx: CGFloat = heightPx * CGFloat(style.fontScale)
+                    let shown: String = kind == .title ? title : extraText(for: kind)
+                    let text: String = style.item?.uppercase == true ? shown.uppercased() : shown
+                    let tracking: CGFloat = CGFloat(style.item?.tracking ?? 0) * fontPx * CGFloat(text.count)
+                    let natural: CGFloat = ScoreFontFitter.textWidth(text: text, fontName: fontName(for: kind), size: fontPx)
+                                         + tracking + fontPx * 0.3
+                    let lengthPx: CGFloat = min(max(natural, heightPx), canvas.height * 2.0)
+                    let cx: Double = old.x + old.width / 2
+                    let cy: Double = old.y + old.height / 2
+                    let newW: Double = Double(heightPx / canvas.width)
+                    let newH: Double = Double(lengthPx / canvas.height)
+                    result.slots[i].rect = NormalizedRect(x: cx - newW / 2, y: cy - newH / 2, width: newW, height: newH)
+                }
+            }
             result.slots[i].style = style
         }
         return result
@@ -388,7 +411,7 @@ final class EditorProject {
         guard template.kind == .gameDay else { return part(key) }
         let item: ItemStyle = itemStyle(key)
         return PartStyle(fontName: item.fontName, scale: item.scale, outlined: item.outlined, fillHex: item.fillHex,
-                         border: item.border, strokeHex: item.strokeHex)
+                         border: item.border, strokeHex: item.strokeHex, turns: item.turns)
     }
 
     func setPartLook(_ look: PartStyle, key: String) {
@@ -400,6 +423,7 @@ final class EditorProject {
         item.fillHex   = look.fillHex
         item.border    = look.border
         item.strokeHex = look.strokeHex
+        item.turns     = look.turns
         setItemStyle(item, key: key)
     }
 

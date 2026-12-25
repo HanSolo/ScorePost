@@ -48,6 +48,8 @@ struct ItemStyle: Codable, Hashable {
     /// Border (dark edge around filled letters): nil = shared setting, true = on, false = off; own color.
     var border         : Bool?
     var strokeHex      : String?
+    /// Rotation in quarter turns clockwise (1 = 90, 2 = 180, 3 = 270). nil = 0.
+    var turns          : Int?
 
     /// true if the text needs the extended drawing (plain texts keep the simple, proven drawing).
     var needsStyledRendering: Bool {

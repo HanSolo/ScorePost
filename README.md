@@ -200,6 +200,8 @@ Keys carry the league id as suffix (`ScorePost.scores.<league id>`), session pho
 Built-in templates: Halftime, Final, Game Day, each for all five formats. The built-in mask is drawn in code.
 Logos are imported by the user; none are bundled.
 
+- **Rotated title and subtitle:** in the Text tab, "Title" (all four post types) and "Subtitle" (Game Day) have a Rotation row (0, 90, 180, 270 degrees). The frame turns around its center and, for a quarter turn, becomes as long as the text, so the selection frame and the touch area match; the text is then moved and sized like any other. Stored as `turns` (quarter turns clockwise, optional) in `PartStyle` (halftime, final, player) or `ItemStyle` (Game Day), and as `SlotStyle.turns` in the drawn slot.
+
 ## Fonts and licenses
 
 All built-in fonts are under the SIL Open Font License 1.1 (Orbitron Bold, Anton, Archivo Black, Big Shoulders Bold,
