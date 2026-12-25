@@ -414,7 +414,10 @@ enum SampleTemplates {
             }
             if options.showDateTime {
                 slots.append(slot(.dateTime, CGRect(x: margin, y: dateY, width: W - 2 * margin, height: dateH), in: size, style: plain))
-                slots.append(slot(.time,     CGRect(x: margin, y: dateY + dateH, width: W - 2 * margin, height: dateH), in: size, style: plain))
+            }
+            if options.showTime {
+                let timeY: CGFloat = options.showDateTime ? dateY + dateH : dateY
+                slots.append(slot(.time,     CGRect(x: margin, y: timeY, width: W - 2 * margin, height: dateH), in: size, style: plain))
             }
             if options.showAddress {
                 slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))
@@ -450,7 +453,10 @@ enum SampleTemplates {
         }
         if options.showDateTime {
             slots.append(slot(.dateTime, CGRect(x: margin, y: dateY, width: W - 2 * margin, height: dateH), in: size, style: plain))
-            slots.append(slot(.time,     CGRect(x: margin, y: dateY + dateH, width: W - 2 * margin, height: dateH), in: size, style: plain))
+        }
+        if options.showTime {
+            let timeY: CGFloat = options.showDateTime ? dateY + dateH : dateY
+            slots.append(slot(.time,     CGRect(x: margin, y: timeY, width: W - 2 * margin, height: dateH), in: size, style: plain))
         }
         if options.showAddress {
             slots.append(slot(.address,  CGRect(x: margin, y: addrY, width: W - 2 * margin, height: addrH), in: size, style: plain))

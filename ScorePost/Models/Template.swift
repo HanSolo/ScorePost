@@ -188,7 +188,8 @@ nonisolated struct LayoutOptions {
     /// Title text ("FINAL", "GAME DAY" ...). Only the built-in layouts have one.
     var showTitle : Bool      = true
     /// Game day: date/time rows and the address line.
-    var showDateTime : Bool   = true
+    var showDateTime : Bool   = true   // the date row (name kept for stored looks)
+    var showTime     : Bool   = true   // the time row, independent of the date
     var showAddress  : Bool   = true
     /// Halftime/final in a horizontal arrangement: each team's logo above its score (two columns),
     /// the separator becomes a "vs" between the columns. Needs logos.

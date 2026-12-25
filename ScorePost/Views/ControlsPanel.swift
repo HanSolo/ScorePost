@@ -459,7 +459,8 @@ struct ControlsPanel: View {
                 if project.template.kind == .player {
                     EmptyView()
                 } else if project.template.kind == .gameDay {
-                    Toggle("Date & time", isOn: $project.showDateTime)
+                    Toggle("Date", isOn: $project.showDateTime)
+                    Toggle("Time", isOn: $project.showTime)
                     Toggle("Address", isOn: $project.showAddress)
                     if project.logosFree { Toggle("vs", isOn: $project.freeVersus) }
                 } else {

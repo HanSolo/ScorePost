@@ -56,7 +56,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
 
 **Game Day**
 - Logos side by side or stacked with "vs", title, date (dd.MM.yyyy) and time on a second row, address
-  (shown and movable only when it has text). Switches for Date & time and Address.
+  (shown and movable only when it has text). Separate switches for Date, Time and Address (the time moves up when the date is off).
 - Date and time are remembered per league (`GameDayDateStore`). A long address that would shrink below 70 % of its size is
   shown on two centered rows (`AddressWrap`, split after a comma if possible).
 

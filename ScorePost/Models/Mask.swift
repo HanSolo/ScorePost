@@ -122,6 +122,8 @@ struct KindLook: Codable, Equatable {
     var showTitle   : Bool?
     /// Game day only. nil = shown.
     var showDateTime: Bool?
+    /// Game day only. nil = shown. Independent of the date.
+    var showTime    : Bool?
     var showAddress : Bool?
     /// Own title text of this kind of post. nil = the default of the template ("HALFTIME", "FINAL", "GAME DAY").
     var title       : String?

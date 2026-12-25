@@ -427,6 +427,7 @@ final class EditorProject {
 
         let options = LayoutOptions(separator: showSeparator, logos: showLogos ? logoSize : nil, showTitle: showTitle,
                                     showDateTime: showDateTime,
+                                    showTime: showTime,
                                     showAddress: showAddress && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                                     logosAbove: logosAboveActive,
                                     showVersus: !freeLogos || freeVersus,
@@ -550,7 +551,16 @@ final class EditorProject {
     }
 
 
-    /// Game day: date and time rows.
+    /// Game day: the time row, independent of the date.
+    var showTime: Bool {
+        get { looks[template.kind.rawValue]?.showTime ?? true }
+        set {
+            looks[template.kind.rawValue, default: newLook].showTime = newValue
+            LookStore.save(looks)
+        }
+    }
+
+    /// Game day: the date row.
     var showDateTime: Bool {
         get { looks[template.kind.rawValue]?.showDateTime ?? true }
         set {
