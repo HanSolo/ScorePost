@@ -299,6 +299,8 @@ final class EditorProject {
                 let outlined: Bool? = isHome ? ts.homeScoreOutlined : ts.awayScoreOutlined
                 style.glowHex  = isHome ? ts.homeScoreGlowHex : ts.awayScoreGlowHex
                 style.glowSize = ts.scoreGlowSize
+                let gradientOn: Bool = (isHome ? ts.homeScoreGradient : ts.awayScoreGradient) == true
+                style.gradientAmount = gradientOn ? (ts.scoreGradientAmount ?? 0.4) : nil
                 style.glowSpread  = ts.scoreGlowSpread
                 style.glowOpacity = ts.scoreGlowOpacity
                 if outlined == true, ts.scoreBox != true { style.hollow = true }

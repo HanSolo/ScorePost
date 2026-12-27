@@ -327,6 +327,7 @@ private struct SlotView: View {
                             stroke      : slot.style.strokeHex.map { Color(hex: $0) },
                             strokeWidth : fontSize * slot.style.strokeWidth,
                             size        : r.size,
-                            shrinkToFit : !isScore))
+                            shrinkToFit : !isScore,
+                            gradientAmount: isScore ? slot.style.gradientAmount : nil))
     }
 }

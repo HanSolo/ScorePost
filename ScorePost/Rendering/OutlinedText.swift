@@ -21,6 +21,8 @@ struct OutlinedText: View {
     var shrinkToFit : Bool = true
     /// Extra space between the letters in points.
     var tracking    : CGFloat = 0
+    /// Vertical gradient in the fill: how far the light (top) and dark (bottom) ends move from the fill color. nil = plain.
+    var gradientAmount: Double? = nil
 
     private let copies = 16
 
@@ -35,9 +37,31 @@ struct OutlinedText: View {
                                 y: CGFloat(sin(angle)) * strokeWidth)
                 }
             }
-            label.foregroundStyle(fill)
+            if let amount = gradientAmount {
+                gradientFill(amount)
+            } else {
+                label.foregroundStyle(fill)
+            }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// The digits filled with light - fill color - dark from the top of the digits to the baseline.
+    private func gradientFill(_ amount: Double) -> some View {
+        let font: UIFont = fontName.isEmpty ? UIFont.systemFont(ofSize: fontSize, weight: .heavy)
+                                            : (UIFont(name: fontName, size: fontSize) ?? UIFont.systemFont(ofSize: fontSize, weight: .heavy))
+        let lineHeight: CGFloat = max(font.ascender - font.descender, 1)
+        let boxTop: CGFloat = (size.height - lineHeight) / 2
+        let top: CGFloat = min(max((boxTop + font.ascender - font.capHeight) / max(size.height, 1), 0), 0.98)
+        let bottom: CGFloat = min(max((boxTop + font.ascender) / max(size.height, 1), top + 0.01), 1.0)
+        let light: Color = fill.blended(with: .white, amount: amount)
+        let dark: Color = fill.blended(with: .black, amount: amount)
+        let stops: [Gradient.Stop] = [Gradient.Stop(color: light, location: top),
+                                      Gradient.Stop(color: fill, location: (top + bottom) / 2),
+                                      Gradient.Stop(color: dark, location: bottom)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+            .frame(width: size.width, height: size.height)
+            .mask(label)
     }
 
     @ViewBuilder

@@ -207,6 +207,8 @@ Logos are imported by the user; none are bundled.
 - **Score glow:** in the Scores tab each score has a "glow" switch with its own color (default orange-red) and a shared "Glow size" slider (30 to 200 %). Drawn as three stacked soft shadows behind the digits in `SlotView.text`, so it works with fill, outline, border and box. Stored as `TextStyleSettings.homeScoreGlowHex`, `awayScoreGlowHex` (nil = off), `scoreGlowSize`, and per slot as `SlotStyle.glowHex`, `glowSize`.
 - Glow settings (shared by both scores): "Glow size" (radius), "Spread" (how far the soft outer layers reach, 20 to 200 %) and "Strength" (opacity, 10 to 100 %, default 60 %). Base radius is 7 % of the font size. Stored as `scoreGlowSize`, `scoreGlowSpread`, `scoreGlowOpacity` (optional); the three shadows have radius r, r * (1 + 1.2 * spread), r * (1 + 3 * spread) and opacity s, 0.8 s, 0.55 s.
 
+- **Score gradient:** each score has a "gradient" switch (Scores tab) and a shared "Gradient" slider (10 to 80 %, default 40 %). The digits are filled top to bottom with a lighter color, the fill color and a darker color (the fill mixed with white or black by that amount); the colors sit between the top of the digits and the baseline, measured from the font metrics. Only the fill changes, not the border or the glow; outlined scores have no fill and stay as they are. Stored as `TextStyleSettings.homeScoreGradient`, `awayScoreGradient`, `scoreGradientAmount` and `SlotStyle.gradientAmount`.
+
 ## Fonts and licenses
 
 All built-in fonts are under the SIL Open Font License 1.1 (Orbitron Bold, Anton, Archivo Black, Big Shoulders Bold,

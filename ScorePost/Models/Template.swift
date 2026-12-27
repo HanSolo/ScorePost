@@ -270,6 +270,8 @@ struct SlotStyle: Codable, Hashable {
     /// Glow around the text (hex color) and its size factor. nil = none.
     var glowHex     : String?
     var glowSize    : Double?
+    /// Score only: vertical gradient in the fill (amount of the light and dark ends). nil = plain fill.
+    var gradientAmount: Double?
     var glowSpread  : Double?
     var glowOpacity : Double?
 }

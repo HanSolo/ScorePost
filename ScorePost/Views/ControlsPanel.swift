@@ -841,6 +841,11 @@ struct ControlsPanel: View {
             glowRow("Home", home: true)
             scoreRow("Away", home: false, boxOn: boxOn)
             glowRow("Away", home: false)
+            gradientRow("Home", home: true)
+            gradientRow("Away", home: false)
+            if project.textSettings.homeScoreGradient == true || project.textSettings.awayScoreGradient == true {
+                sizeSlider("Gradient", value: glowBinding(\.scoreGradientAmount, default: 0.4), range: 0.1...0.8, reset: 0.4)
+            }
             if project.textSettings.homeScoreGlowHex != nil || project.textSettings.awayScoreGlowHex != nil {
                 sizeSlider("Glow size", value: glowBinding(\.scoreGlowSize, default: 1.0), range: 0.3...2.0, reset: 1.0)
                 sizeSlider("Spread", value: glowBinding(\.scoreGlowSpread, default: 1.0), range: 0.2...2.0, reset: 1.0)
@@ -858,6 +863,16 @@ struct ControlsPanel: View {
                     Spacer()
                 }
             }
+        }
+    }
+
+    /// Gradient in the digits of one score (lighter at the top, darker at the bottom, around the digit color).
+    private func gradientRow(_ title: String, home: Bool) -> some View {
+        let on: Binding<Bool> = outlinedBinding(home ? \.homeScoreGradient : \.awayScoreGradient)
+        return HStack(spacing: 12) {
+            Text("\(title) gradient").frame(width: 110, alignment: .leading)
+            Toggle("\(title) gradient", isOn: on).labelsHidden()
+            Spacer()
         }
     }
 

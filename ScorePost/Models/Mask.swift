@@ -188,6 +188,11 @@ struct TextStyleSettings: Codable, Equatable {
     var homeScoreGlowHex  : String?
     var awayScoreGlowHex  : String?
     var scoreGlowSize     : Double?
+    /// Gradient in the digits of a score: lighter at the top, the fill color in the middle, darker at the bottom.
+    /// `scoreGradientAmount`: how far the light and dark ends move from the fill color, 0.1...0.8 (nil = 0.4).
+    var homeScoreGradient : Bool?
+    var awayScoreGradient : Bool?
+    var scoreGradientAmount: Double?
     /// How far the soft outer layers reach (0.2...2, nil = 1) and the strength of the glow (0.1...1, nil = 0.6).
     var scoreGlowSpread   : Double?
     var scoreGlowOpacity  : Double?
