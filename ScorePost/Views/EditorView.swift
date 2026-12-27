@@ -22,6 +22,7 @@ enum EditorSheet: Identifiable {
     case sponsor
     case sponsor2
     case files
+    case settings
 
     var id: String {
         switch self {
@@ -30,6 +31,7 @@ enum EditorSheet: Identifiable {
             case .sponsor        : return "sponsor"
             case .sponsor2       : return "sponsor2"
             case .files          : return "files"
+            case .settings       : return "settings"
         }
     }
 }
@@ -59,7 +61,7 @@ struct EditorView: View {
             Text("Design").tag(true)
         }
         .pickerStyle(.segmented)
-        .frame(width: 190)
+        .frame(width: sizeClass == .compact ? 160 : 190)
     }
     /// The tour for new users: shown once.
     @AppStorage("ScorePost.introSeen") private var introSeen = false
@@ -102,6 +104,9 @@ struct EditorView: View {
                     .padding(.horizontal, 8)
                     .sheet(isPresented: $showIntro, onDismiss: { introSeen = true }) { IntroView() }
 
+                if designMode {
+                    EditBar(project: project)
+                }
                 if project.textEditing {
                     SelectionBar(project: project)
                 }
@@ -110,8 +115,6 @@ struct EditorView: View {
 
                 ControlsPanel(project: project,
                               photoItem: $photoItem,
-                              showSafeZone: $showSafeZone,
-                              exportAsJPEG: $exportAsJPEG,
                               pickTeam: { sheet = .team($0) },
                               pickMask: { sheet = .mask },
                               pickSponsor: { sheet = .sponsor },
@@ -132,10 +135,14 @@ struct EditorView: View {
                     ToolbarItem(placement: .principal) { modePicker }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    LeagueSwitcher { switchLeague(to: $0) }
+                    LeagueSwitcher(onSelect: { switchLeague(to: $0) }, iconOnly: sizeClass == .compact)
                 }
                 if sizeClass != .compact {
                     ToolbarItem(placement: .topBarTrailing) { modePicker }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sheet = .settings } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
                 }
             }
             .sheet(item: $sheet) { sheet in
@@ -152,6 +159,8 @@ struct EditorView: View {
                         SponsorPickerSheet(current: project.sponsorID) { project.sponsorID = $0 }
                     case .sponsor2:
                         SponsorPickerSheet(current: project.sponsor2ID) { project.sponsor2ID = $0 }
+                    case .settings:
+                        SettingsSheet(showSafeZone: $showSafeZone, exportAsJPEG: $exportAsJPEG)
                     case .files:
                         PhotoBrowserSheet { url in
                             Task { await loadPhoto(url: url) }

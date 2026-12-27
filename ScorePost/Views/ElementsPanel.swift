@@ -1,0 +1,326 @@
+//
+//  ElementsPanel.swift
+//  ScorePost
+//
+//  The "Elements" tab. Tap an element in the preview (or choose it in the bar above the panel) and this tab shows
+//  everything about that one element, always in the same order: its text, then size, rotation, color,
+//  filled/outlined, border and font, then the effects that belong to it. Nothing selected: the settings that are
+//  shared by all texts.
+//
+
+import SwiftUI
+
+
+extension ControlsPanel {
+
+    var elementsPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let target = project.selectedTarget, project.selectedItem != nil {
+                HStack {
+                    Text(target.label).font(.title3.weight(.semibold))
+                    Spacer()
+                    Button("All texts") { project.selectedTarget = nil }
+                        .font(.callout)
+                }
+                inspector(for: target)
+            } else {
+                allTexts
+            }
+            KitSection("Position", key: "elements.position", open: false) { positionSection }
+        }
+    }
+
+    // MARK: Nothing selected: shared settings
+
+    var allTexts: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("All texts").font(.title3.weight(.semibold))
+            Text("Tap an element in the preview, or choose it in the bar above the panel, to change it on its own. What you set here is used by every text that has no settings of its own.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            KitRow("Color") {
+                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
+            }
+            Picker("Style", selection: outlinedBinding(\.textOutlined)) {
+                Text("Filled").tag(false)
+                Text("Outlined").tag(true)
+            }
+            .pickerStyle(.segmented)
+            KitRow("Border") {
+                ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                    .labelsHidden()
+                    .disabled(!project.textSettings.outline)
+                Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+            }
+            KitRow("Font") {
+                fontMenu(label: fontLabel(project.fontName, same: nil)) {
+                    Picker("Font", selection: $project.fontName) {
+                        Text("System").tag("")
+                        ForEach(fontManager.allFonts) { Text($0.displayName).tag($0.postScriptName) }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
+                    project.textSettings = TextStyleSettings()
+                }
+                .font(.footnote)
+            }
+        }
+    }
+
+    // MARK: Position (grid, reset)
+
+    var positionSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Toggle("Snap to grid", isOn: $project.gridOn)
+                if project.gridOn {
+                    Picker("Grid size", selection: $project.gridStep) {
+                        Text("2.5 %").tag(0.025)
+                        Text("5 %").tag(0.05)
+                        Text("10 %").tag(0.10)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 190)
+                }
+            }
+            HStack {
+                caption("Tap an item to select it, then drag anywhere or use the arrows. A double tap puts it back.")
+                Spacer()
+                Button("Reset positions", systemImage: "arrow.counterclockwise") {
+                    project.resetOffsets()
+                }
+                .font(.caption)
+            }
+        }
+    }
+
+    // MARK: Inspector
+
+    @ViewBuilder
+    func inspector(for target: MoveTarget) -> some View {
+        switch target {
+            case .title                              : titleInspector
+            case .dateTime                           : dateInspector
+            case .time                               : timeInspector
+            case .address                            : addressInspector
+            case .text1, .text2, .text3, .text4, .text5 : lineInspector(target)
+            case .homeScore                          : scoreInspector(home: true)
+            case .awayScore                          : scoreInspector(home: false)
+            case .logoGroup                          : logoInspector(home: true, away: true)
+            case .homeLogo                           : logoInspector(home: true, away: false)
+            case .awayLogo                           : logoInspector(home: false, away: true)
+            case .sponsor                            : sponsorInspector(second: false)
+            case .sponsor2                           : sponsorInspector(second: true)
+            case .divider                            : dividerInspector
+            case .firstName                          : nameInspector(key: "first")
+            case .lastName                           : nameInspector(key: "last")
+            case .number                             : numberInspector
+            case .stat1, .stat2, .stat3, .stat4, .stat5, .stat6 : statInspector
+        }
+    }
+
+    // MARK: Title
+
+    var titleInspector: some View {
+        let kind: TemplateKind = project.template.kind
+        return VStack(alignment: .leading, spacing: 12) {
+            TextField("Title", text: $project.title)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .focused($focused)
+            partControls(key: ItemKey.title, fallback: 1.0, range: 0.3...2.5,
+                         sizeBinding: $project.textSettings.textScale, rotatable: true) { EmptyView() }
+            if kind == .gameDay {
+                ItemEffectsEditor(project: project, key: ItemKey.title)
+            } else if kind == .player {
+                PlateEditor(project: project, key: ItemKey.playerTitle)
+            }
+        }
+    }
+
+    // MARK: Game Day: date, time, address, free lines
+
+    var dateInspector: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DatePicker("Date & time", selection: $project.date)
+            partControls(key: ItemKey.date, fallback: 1.0, range: 0.3...2.5,
+                         sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
+            DateFormatEditor(project: project, isDate: true, focused: $focused)
+            ItemEffectsEditor(project: project, key: ItemKey.date)
+        }
+    }
+
+    var timeInspector: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DatePicker("Date & time", selection: $project.date)
+            partControls(key: ItemKey.time, fallback: 1.0, range: 0.3...2.5,
+                         sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
+            DateFormatEditor(project: project, isDate: false, focused: $focused)
+            ItemEffectsEditor(project: project, key: ItemKey.time)
+        }
+    }
+
+    var addressInspector: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Address", text: $project.address, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onChange(of: project.address) { _, _ in project.saveAddress() }
+            partControls(key: ItemKey.address, fallback: 1.0, range: 0.3...2.5,
+                         sizeBinding: scaleBinding(\.addressScale)) { EmptyView() }
+            ItemEffectsEditor(project: project, key: ItemKey.address)
+        }
+    }
+
+    func lineInspector(_ target: MoveTarget) -> some View {
+        let index: Int
+        switch target {
+            case .text1 : index = 0
+            case .text2 : index = 1
+            case .text3 : index = 2
+            case .text4 : index = 3
+            default     : index = 4
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Toggle("", isOn: lineOn(index)).labelsHidden()
+                TextField(linePlaceholder(index), text: lineText(index))
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+            }
+            partControls(key: ItemKey.extra(index + 1), fallback: 1.0, range: 0.3...2.5, rotatable: index == 1) { EmptyView() }
+            ItemEffectsEditor(project: project, key: ItemKey.extra(index + 1))
+        }
+    }
+
+    // MARK: Scores
+
+    func scoreInspector(home: Bool) -> some View {
+        let boxOn: Bool = project.textSettings.scoreBox == true
+        let title: String = home ? "Home" : "Away"
+        let settings: TextStyleSettings = project.textSettings
+        let gradientOn: Bool = (home ? settings.homeScoreGradient : settings.awayScoreGradient) == true
+        let glowOn: Bool = (home ? settings.homeScoreGlowHex : settings.awayScoreGlowHex) != nil
+        return VStack(alignment: .leading, spacing: 12) {
+            scoreRow(title, home: home, boxOn: boxOn)
+            gradientRow(title, home: home)
+            if gradientOn {
+                sizeSlider("Gradient", value: glowBinding(\.scoreGradientAmount, default: 0.4), range: 0.1...0.8, reset: 0.4)
+            }
+            glowRow(title, home: home)
+            if glowOn {
+                sizeSlider("Glow size", value: glowBinding(\.scoreGlowSize, default: 1.0), range: 0.3...2.0, reset: 1.0)
+                sizeSlider("Spread", value: glowBinding(\.scoreGlowSpread, default: 1.0), range: 0.2...2.0, reset: 1.0)
+                sizeSlider("Strength", value: glowBinding(\.scoreGlowOpacity, default: 0.6), range: 0.1...1.0, reset: 0.6)
+            }
+
+            Divider()
+            Text("Both scores").font(.subheadline.weight(.semibold))
+            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.2...1.0)
+            KitRow("Font") {
+                fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
+                    Picker("Score font", selection: $project.scoreFontChoice) {
+                        Text("Same as title").tag(String?.none)
+                        Text("System").tag(String?.some(""))
+                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                    }
+                }
+            }
+            KitRow("Colored box behind the scores") {
+                Toggle("Colored box behind the scores", isOn: scoreBoxBinding).labelsHidden()
+            }
+            if !boxOn {
+                KitRow("Border") {
+                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(!project.textSettings.outline)
+                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                }
+            }
+            InfoNote(text: "Both scores always have the same size: the size at which the longer score fits. Size, font, box, border, gradient strength and glow settings are shared; the colors, filled/outlined, gradient and glow switches are for each score.")
+        }
+    }
+
+    // MARK: Logos and sponsors
+
+    func logoInspector(home: Bool, away: Bool) -> some View {
+        let kind: TemplateKind = project.template.kind
+        return VStack(alignment: .leading, spacing: 12) {
+            Picker("Logo size", selection: $project.logoSize) {
+                ForEach(LogoSize.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            logoScaleSliders(home: home, away: away)
+            if kind == .gameDay && project.namesMode != .off {
+                Divider()
+                Text("Team names").font(.subheadline.weight(.semibold))
+                partControls(key: ItemKey.names, fallback: 1.0, range: 0.3...2.5) { EmptyView() }
+                ItemEffectsEditor(project: project, key: ItemKey.names)
+            }
+        }
+    }
+
+    func sponsorInspector(second: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if second {
+                sponsorRow("2nd sponsor", sponsor: project.activeSponsor2, pick: pickSponsor2)
+                sizeSlider("Size", value: $project.sponsor2Scale, range: 0.08...0.5, reset: 0.22)
+            } else {
+                sponsorRow("Sponsor", sponsor: project.activeSponsor, pick: pickSponsor)
+                sizeSlider("Size", value: $project.sponsorScale, range: 0.08...0.5, reset: 0.22)
+            }
+        }
+    }
+
+    // MARK: Line / "vs"
+
+    var dividerInspector: some View {
+        let kind: TemplateKind = project.template.kind
+        return VStack(alignment: .leading, spacing: 12) {
+            if kind == .gameDay {
+                partControls(key: ItemKey.versus, fallback: 1.0, range: 0.3...2.5,
+                             sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
+                ItemEffectsEditor(project: project, key: ItemKey.versus)
+            } else {
+                KitRow(project.logosAboveActive ? "Show \"vs\"" : "Show the line") {
+                    Toggle("Show", isOn: $project.showSeparator).labelsHidden()
+                }
+                if project.logosAboveActive {
+                    partControls(key: "versus", fallback: 1.0, range: 0.3...2.5,
+                                 sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
+                }
+            }
+        }
+    }
+
+    // MARK: Player of the match
+
+    func nameInspector(key: String) -> some View {
+        partControls(key: key, fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+    }
+
+    var numberInspector: some View {
+        partControls(key: "number", fallback: 1.0, range: 0.3...1.0) {
+            sizeSlider("Visibility", value: Binding(
+                get: { project.textSettings.numberOpacity ?? 0.3 },
+                set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0, reset: 0.3)
+        }
+    }
+
+    var statInspector: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Values").font(.subheadline.weight(.semibold))
+            partControls(key: "value", fallback: project.textSettings.scoreScale, range: 0.3...1.0) { EmptyView() }
+            Divider()
+            Text("Labels").font(.subheadline.weight(.semibold))
+            partControls(key: "label", fallback: project.textSettings.labelScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+            InfoNote(text: "All statistics have the same size and look: the values on top, the labels below.")
+        }
+    }
+}

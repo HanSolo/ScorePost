@@ -21,7 +21,7 @@ struct CanvasView: View {
         ZStack(alignment: .topLeading) {
             background
 
-            if let variant = project.variant {
+            if !project.showOriginal, let variant = project.variant {
                 if let mask = MaskProvider.image(for: project.template, variant: variant) {
                     Image(uiImage: mask)
                         .resizable()

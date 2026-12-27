@@ -2,9 +2,10 @@
 //  ControlsPanel.swift
 //  ScorePost
 //
-//  The area below the preview: one tool at a time, chosen in a bar of icons at the bottom.
-//  Photo | Match | Layout | Text | Output
-//  While the Layout tool is active, dragging in the preview moves texts and logos instead of the photo.
+//  The area below the preview: one tool at a time, chosen in a bar at the bottom.
+//  Photo | Match | Style | Elements   (Quick mode: Photo | Match)
+//  Style and Elements move things in the preview by dragging; Photo pans and zooms the photo.
+//  The panels live in ControlsPanel (shell, photo), MatchPanel, StylePanel and ElementsPanel.
 //
 
 import SwiftUI
@@ -12,45 +13,42 @@ import PhotosUI
 
 
 enum EditorTool: String, CaseIterable, Identifiable {
-    case photo, match, layout, text, design, output
+    case photo, match, style, elements
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-            case .photo  : return "Photo"
-            case .match  : return "Match"
-            case .layout : return "Layout"
-            case .text   : return "Text"
-            case .design : return "Design"
-            case .output : return "Settings"
+            case .photo    : return "Photo"
+            case .match    : return "Match"
+            case .style    : return "Style"
+            case .elements : return "Elements"
         }
     }
 
     var icon: String {
         switch self {
-            case .photo  : return "photo"
-            case .match  : return "sportscourt"
-            case .layout : return "rectangle.3.group"
-            case .text   : return "textformat"
-            case .design : return "paintpalette"
-            case .output : return "gearshape"
+            case .photo    : return "photo"
+            case .match    : return "sportscourt"
+            case .style    : return "paintpalette"
+            case .elements : return "textformat"
         }
     }
+
+    /// Dragging in the preview moves items (not the photo).
+    var movesItems: Bool { self == .style || self == .elements }
 }
 
 
 struct ControlsPanel: View {
     @Bindable var project      : EditorProject
     @Binding  var photoItem    : PhotosPickerItem?
-    @Binding  var showSafeZone : Bool
-    @Binding  var exportAsJPEG : Bool
     let pickTeam               : (TeamSide) -> Void
     let pickMask               : () -> Void
     let pickSponsor            : () -> Void
     let pickSponsor2           : () -> Void
     let pickFile               : () -> Void
-    /// false: "Quick" mode with only photo, match and output. true: all tools.
+    /// false: "Quick" mode with only photo and match. true: all tools.
     let designMode             : Bool
     /// The Save button sits at the right end of the tool bar (nil = not shown here).
     var onSave                 : (() -> Void)? = nil
@@ -61,12 +59,11 @@ struct ControlsPanel: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var tool: EditorTool = .photo
-    @State private var textPage: TextPage = .texts
-    @FocusState private var focused: Bool
+    @FocusState var focused: Bool
 
-    private var fontManager: FontManager { .shared }
+    var fontManager: FontManager { .shared }
 
-    private var overlayName: String {
+    var overlayName: String {
         switch project.maskChoice {
             case .builtIn          : return "Built-in"
             case .noOverlay        : return "None"
@@ -75,7 +72,7 @@ struct ControlsPanel: View {
     }
 
     /// Each kind of post has its own photo, so the button says which one it changes.
-    private var photoName: String {
+    var photoName: String {
         switch project.template.kind {
             case .halftime : return "halftime photo"
             case .final    : return "final photo"
@@ -100,18 +97,19 @@ struct ControlsPanel: View {
             toolBar
         }
         .animation(.easeInOut(duration: 0.2), value: panelSize)
-        .onAppear { project.movingTexts = tool == .layout || tool == .design }
+        .onAppear { project.movingTexts = tool.movesItems }
         .onChange(of: tool) { _, newTool in
             focused = false
-            project.movingTexts = newTool == .layout || newTool == .design
+            project.movingTexts = newTool.movesItems
+        }
+        // Tapping an item in the preview while the Style tab is open: its inspector is in the Elements tab
+        .onChange(of: project.selectedTarget) { _, newTarget in
+            if newTarget != nil && tool == .style && designMode { tool = .elements }
         }
         .onChange(of: designMode) { _, _ in
             if !visibleTools.contains(tool) { tool = .photo }
         }
         .onChange(of: project.format) { _, _ in project.clampTransform() }
-        .onChange(of: project.template.kind) { _, newKind in
-            if newKind != .gameDay && tool == .design { tool = .photo }
-        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -122,21 +120,20 @@ struct ControlsPanel: View {
 
     // MARK: - Tool bar
 
-    /// Quick mode: photo, match and output. Design mode: everything, and the Design tab only for the Game Day post.
-    private var visibleTools: [EditorTool] {
+    /// Quick mode: photo and match. Design mode: everything.
+    var visibleTools: [EditorTool] {
         EditorTool.allCases.filter { (item: EditorTool) -> Bool in
-            if !designMode { return item == .photo || item == .match || item == .output }
-            return item != .design || project.template.kind == .gameDay
+            designMode || item == .photo || item == .match
         }
     }
 
-    private var panelHeight: CGFloat {
+    var panelHeight: CGFloat {
         let sizes: [CGFloat] = sizeClass == .compact ? [220, 300, 380] : [220, 380, 540]
         return sizes[min(max(panelSize, 0), 2)]
     }
 
     /// The grip above the panel: drag up or down, or tap, to make the panel taller or smaller.
-    private var handle: some View {
+    var handle: some View {
         Capsule()
             .fill(Color.secondary.opacity(0.5))
             .frame(width: 44, height: 5)
@@ -151,7 +148,7 @@ struct ControlsPanel: View {
             .accessibilityLabel("Resize the panel")
     }
 
-    private var toolBar: some View {
+    var toolBar: some View {
         HStack(spacing: 0) {
             ForEach(visibleTools) { (item: EditorTool) in
                 Button { tool = item } label: {
@@ -194,20 +191,18 @@ struct ControlsPanel: View {
     }
 
     @ViewBuilder
-    private var panel: some View {
+    var panel: some View {
         switch tool {
-            case .photo  : photoPanel
-            case .match  : matchPanel
-            case .layout : layoutPanel
-            case .text   : textPanel
-            case .design : GameDayStylePanel(project: project, focused: $focused)
-            case .output : outputPanel
+            case .photo    : photoPanel
+            case .match    : matchPanel
+            case .style    : stylePanel
+            case .elements : elementsPanel
         }
     }
 
     // MARK: - Photo
 
-    private var photoPanel: some View {
+    var photoPanel: some View {
         // Evaluated here: the PhotosPicker label closure is Sendable and must not touch the project
         let pickerTitle = project.photo == nil ? "Select \(photoName)" : "Change \(photoName)"
         return VStack(alignment: .leading, spacing: 12) {
@@ -237,8 +232,6 @@ struct ControlsPanel: View {
 
             photoLight
 
-            if designMode { photoLook }
-
             if project.template.kind == .gameDay {
                 caption(project.homeTeam == nil
                         ? "Choose the home team (Match) to save this photo for it."
@@ -249,7 +242,7 @@ struct ControlsPanel: View {
 
     // MARK: - Brightness and contrast (also in Quick mode: halls are often dark)
 
-    private var photoLight: some View {
+    var photoLight: some View {
         VStack(alignment: .leading, spacing: 4) {
             sizeSlider("Brightness", value: Binding(get: { project.photoBrightness },
                                                     set: { (value: Double) in project.photoBrightness = value }),
@@ -273,10 +266,8 @@ struct ControlsPanel: View {
 
     // MARK: - Photo look (black and white, tint, overlay color)
 
-    private var photoLook: some View {
+    var photoLook: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Divider()
-            Text("Photo look").font(.headline)
             Toggle("Black and white", isOn: Binding(get: { project.photoMono }, set: { (on: Bool) in project.photoMono = on }))
             Toggle("Color tint", isOn: Binding(
                 get: { project.photoTintHex != nil },
@@ -292,11 +283,7 @@ struct ControlsPanel: View {
                 }
                 let tintBinding: Binding<Double> = Binding<Double>(get: { project.photoTintAmount },
                                                                    set: { (value: Double) in project.photoTintAmount = value })
-                HStack {
-                    Text("Strength")
-                    Slider(value: tintBinding, in: 0.1...1.0)
-                }
-                .resetOnDoubleTap(tintBinding, to: 0.6)
+                sizeSlider("Strength", value: tintBinding, range: 0.1...1.0, reset: 0.6)
             }
             Toggle("Colored overlay gradient", isOn: Binding(
                 get: { project.overlayHex != nil },
@@ -310,55 +297,10 @@ struct ControlsPanel: View {
         }
     }
 
-    // MARK: - Match (teams, scores or game day details)
-
-    private var matchPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if project.template.kind != .player {
-                HStack(spacing: 10) {
-                    teamButton(.home, project.homeTeam)
-                    teamButton(.away, project.awayTeam)
-                }
-            }
-
-            HStack(spacing: 8) {
-                TextField("Title", text: $project.title)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .focused($focused)
-                if project.hasCustomTitle {
-                    Button { project.resetTitle() } label: { Image(systemName: "arrow.counterclockwise") }
-                        .accessibilityLabel("Reset title")
-                }
-            }
-
-            if project.template.kind == .player {
-                playerFields
-            } else if project.template.kind == .gameDay {
-                DatePicker("Date & time", selection: $project.date)
-                TextField("Address", text: $project.address, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .focused($focused)
-                    .onChange(of: project.address) { _, _ in project.saveAddress() }
-                caption("Layout and address are saved for the home team.")
-            } else {
-                HStack(alignment: .bottom, spacing: 12) {
-                    scoreField(project.homeTeam?.city.isEmpty == false ? project.homeTeam!.city : "Home",
-                               value: $project.homeScore)
-                    Text(":").font(.title2)
-                    scoreField(project.awayTeam?.city.isEmpty == false ? project.awayTeam!.city : "Opponent",
-                               value: $project.awayScore)
-                }
-                .frame(maxWidth: .infinity)
-                caption("\(project.template.name) score and title. They are saved, also when the app is closed.")
-            }
-        }
-    }
 
     // MARK: - Player of the match (names, number, statistics)
 
-    private var playerFields: some View {
+    var playerFields: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 TextField("First name", text: $project.player.firstName)
@@ -385,319 +327,9 @@ struct ControlsPanel: View {
         }
     }
 
-    // MARK: - Layout (overlay, arrangement, elements)
-
-    private var layoutPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Button { pickMask() } label: {
-                    HStack {
-                        Image(systemName: "square.on.square")
-                        Text("Overlay: \(overlayName)").lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-
-                Picker("Format", selection: $project.format) {
-                    ForEach(project.availableFormats) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .disabled(project.availableFormats.count < 2)
-            }
-
-            // How dark the built-in overlay makes the photo
-            if case .builtIn = project.maskChoice {
-                sizeSlider("Darkness", value: $project.overlayDim, range: 0...1, reset: project.template.kind == .gameDay ? 0.4 : 1.0)
-            }
-
-            if project.template.kind == .player {
-                if project.customMask == nil {
-                    HStack {
-                        Text("Arrangement")
-                        Spacer()
-                        Picker("Layout", selection: $project.orientation) {
-                            ForEach(LayoutOrientation.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                } else {
-                    caption("Arrangement: \(project.orientation.title.lowercased()), set by the overlay.")
-                }
-            } else if project.template.kind == .gameDay {
-                Picker("Logo placement", selection: $project.logosFree) {
-                    Text("Grouped").tag(false)
-                    Text("Free").tag(true)
-                }
-                .pickerStyle(.segmented)
-                Picker("Logos", selection: $project.logosVertical) {
-                    Text("Side by side").tag(false)
-                    Text("Stacked").tag(true)
-                }
-                .pickerStyle(.segmented)
-                if project.logosFree {
-                    caption("Free: drag each logo in the preview. Side by side or stacked sets where they start.")
-                }
-            } else if project.customMask == nil {
-                HStack {
-                    Text("Arrangement")
-                    Spacer()
-                    Picker("Layout", selection: $project.orientation) {
-                        ForEach(LayoutOrientation.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                }
-            } else {
-                caption("Arrangement: \(project.orientation.title.lowercased()), set by the overlay.")
-            }
-
-            // Switch the elements of the post on and off
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
-                if project.template.kind != .player { Toggle("Logos", isOn: $project.showLogos) }
-                Toggle("Title", isOn: $project.showTitle)
-                if project.template.kind == .player {
-                    EmptyView()
-                } else if project.template.kind == .gameDay {
-                    Toggle("Date", isOn: $project.showDateTime)
-                    Toggle("Time", isOn: $project.showTime)
-                    Toggle("Address", isOn: $project.showAddress)
-                    if project.logosFree { Toggle("vs", isOn: $project.freeVersus) }
-                } else {
-                    Toggle(project.logosAboveActive ? "vs" : "Line", isOn: $project.showSeparator)
-                }
-            }
-            .toggleStyle(.button)
-
-            if project.showLogos && project.template.kind != .player {
-                Picker("Logo size", selection: $project.logoSize) {
-                    ForEach(LogoSize.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-
-                // Each logo on its own (e.g. a bigger home logo)
-                let homeScale: Binding<Double> = Binding<Double>(
-                    get: { project.logoScale(home: true) },
-                    set: { (value: Double) in project.setLogoScale(value, home: true) })
-                let awayScale: Binding<Double> = Binding<Double>(
-                    get: { project.logoScale(home: false) },
-                    set: { (value: Double) in project.setLogoScale(value, home: false) })
-                sizeSlider("Home logo", value: homeScale, range: 0.4...1.6)
-                sizeSlider("Away logo", value: awayScale, range: 0.4...1.6)
-
-                // Halftime/final in a row: logos beside the scores, or each logo above its score
-                if project.template.kind != .gameDay && project.orientation.isHorizontal {
-                    Picker("Logo position", selection: $project.logosAbove) {
-                        Text("Logos beside").tag(false)
-                        Text("Logos above").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-
-            // Optional sponsor logo on top of the post
-            HStack {
-                Text("Sponsor")
-                Spacer()
-                Button { pickSponsor() } label: {
-                    HStack(spacing: 6) {
-                        if let sponsor = project.activeSponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
-                            Image(uiImage: image).resizable().scaledToFit().frame(width: 36, height: 22)
-                        }
-                        Text(project.activeSponsor?.name ?? "None").lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                    }
-                }
-            }
-            if project.activeSponsor != nil {
-                sizeSlider("Sponsor size", value: $project.sponsorScale, range: 0.08...0.5, reset: 0.22)
-            }
-
-            // Halftime/final: an optional second sponsor logo
-            if project.template.kind != .gameDay {
-                HStack {
-                    Text("2nd sponsor")
-                    Spacer()
-                    Button { pickSponsor2() } label: {
-                        HStack(spacing: 6) {
-                            if let sponsor = project.activeSponsor2, let image = LogoStore.shared.image(named: sponsor.fileName) {
-                                Image(uiImage: image).resizable().scaledToFit().frame(width: 36, height: 22)
-                            }
-                            Text(project.activeSponsor2?.name ?? "None").lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                        }
-                    }
-                }
-                if project.activeSponsor2 != nil {
-                    sizeSlider("2nd size", value: $project.sponsor2Scale, range: 0.08...0.5, reset: 0.22)
-                }
-            }
-
-            // Snap to a grid while moving things
-            HStack(spacing: 12) {
-                Toggle("Snap to grid", isOn: $project.gridOn)
-                if project.gridOn {
-                    Picker("Grid size", selection: $project.gridStep) {
-                        Text("2.5 %").tag(0.025)
-                        Text("5 %").tag(0.05)
-                        Text("10 %").tag(0.10)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 190)
-                }
-            }
-
-            HStack {
-                caption("Tap an item to select it, then drag anywhere or use the arrows. Double tap puts it back.")
-                Spacer()
-                Button("Reset positions", systemImage: "arrow.counterclockwise") {
-                    project.resetOffsets()
-                }
-                .font(.caption)
-            }
-        }
-    }
-
-    // MARK: - Text (color, size, font)
-
-    private enum TextPage: String, CaseIterable, Identifiable {
-        case texts = "Texts", scores = "Scores"
-        var id: String { rawValue }
-    }
-
-    private var textPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Texts (title, date, address) and scores have their own page; Game Day has no scores
-            if project.template.kind != .gameDay && project.template.kind != .player {
-                HStack(spacing: 12) {
-                    Picker("Page", selection: $textPage) {
-                        ForEach(TextPage.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
-                        project.textSettings = TextStyleSettings()
-                    }
-                    .labelStyle(.iconOnly)
-                }
-            }
-
-            if project.template.kind == .player {
-                playerTextPage
-            } else if project.template.kind == .gameDay || textPage == .texts {
-                textsPage
-            } else {
-                scoresPage
-            }
-        }
-    }
-
-    // MARK: Texts page
-
-    private var textsPage: some View {
-        let isGameDay: Bool = project.template.kind == .gameDay
-        return VStack(alignment: .leading, spacing: 12) {
-            // Shared color and border: every text without its own settings below follows these
-            HStack(spacing: 12) {
-                Text("All texts").frame(width: 56, alignment: .leading)
-                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
-                Spacer()
-                Text("Border")
-                Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
-                ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                    .labelsHidden()
-                    .disabled(!project.textSettings.outline)
-            }
-            HStack(spacing: 12) {
-                Text("Style").frame(width: 56, alignment: .leading)
-                Picker("Style", selection: outlinedBinding(\.textOutlined)) {
-                    Text("Filled").tag(false)
-                    Text("Outlined").tag(true)
-                }
-                .pickerStyle(.segmented)
-            }
-            HStack(spacing: 8) {
-                Text("Font")
-                Spacer(minLength: 8)
-                fontMenu(label: fontLabel(project.fontName, same: nil)) {
-                    Picker("Font", selection: $project.fontName) {
-                        Text("System").tag("")
-                        ForEach(fontManager.allFonts) { Text($0.displayName).tag($0.postScriptName) }
-                    }
-                }
-            }
-
-            partSection("Title", key: ItemKey.title, fallback: 1.0, range: 0.3...2.5,
-                        sizeBinding: $project.textSettings.textScale, rotatable: true) { EmptyView() }
-            if isGameDay {
-                partSection("Date", key: ItemKey.date, fallback: 1.0, range: 0.3...2.5,
-                            sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
-                partSection("Time", key: ItemKey.time, fallback: 1.0, range: 0.3...2.5,
-                            sizeBinding: scaleBinding(\.dateScale)) { EmptyView() }
-                partSection("Address", key: ItemKey.address, fallback: 1.0, range: 0.3...2.5,
-                            sizeBinding: scaleBinding(\.addressScale)) { EmptyView() }
-                partSection("\"vs\"", key: ItemKey.versus, fallback: 1.0, range: 0.3...2.5,
-                            sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
-                partSection("Team names", key: ItemKey.names, fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                partSection("Header", key: ItemKey.extra(1), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                partSection("Subtitle", key: ItemKey.extra(2), fallback: 1.0, range: 0.3...2.5, rotatable: true) { EmptyView() }
-                partSection("Extra line", key: ItemKey.extra(3), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                partSection("Footer", key: ItemKey.extra(4), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                partSection("Extra line 2", key: ItemKey.extra(5), fallback: 1.0, range: 0.3...2.5) { EmptyView() }
-                HStack {
-                    Spacer()
-                    Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
-                        project.textSettings = TextStyleSettings()
-                    }
-                    .font(.footnote)
-                }
-            } else if project.logosAboveActive {
-                partSection("\"vs\"", key: "versus", fallback: 1.0, range: 0.3...2.5,
-                            sizeBinding: scaleBinding(\.vsScale)) { EmptyView() }
-            }
-        }
-    }
-
-    // MARK: Player text settings
-
-    /// Shared color and border, then font, size and outline for every part of the post on its own.
-    private var playerTextPage: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Text("All texts").frame(width: 56, alignment: .leading)
-                ColorPicker("Color", selection: colorBinding(\.fillHex), supportsOpacity: false).labelsHidden()
-                Spacer()
-                Text("Border")
-                Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
-                ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                    .labelsHidden()
-                    .disabled(!project.textSettings.outline)
-            }
-            partSection("Title", key: "title", fallback: 1.0, range: 0.3...2.5,
-                        sizeBinding: $project.textSettings.textScale, rotatable: true) {
-                PlateEditor(project: project, key: ItemKey.playerTitle)
-            }
-            partSection("First name", key: "first", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
-            partSection("Last name", key: "last", fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
-            partSection("Number", key: "number", fallback: 1.0, range: 0.3...1.0) {
-                sizeSlider("Visibility", value: Binding(
-                    get: { project.textSettings.numberOpacity ?? 0.3 },
-                    set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0, reset: 0.3)
-            }
-            partSection("Stat values", key: "value", fallback: project.textSettings.scoreScale, range: 0.3...1.0) { EmptyView() }
-            partSection("Stat labels", key: "label", fallback: project.textSettings.labelScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
-            HStack {
-                Spacer()
-                Button("Reset all text settings", systemImage: "arrow.counterclockwise") {
-                    project.textSettings = TextStyleSettings()
-                }
-                .font(.footnote)
-            }
-        }
-    }
-
-    /// One text of a post: its own size, color, filled/outlined look, border and font (the same controls for every kind of post).
-    private func partSection<Extra: View>(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>,
+    /// The controls of one text of a post: size, color, filled/outlined look, border, font and (if wanted) rotation.
+    /// The same controls for every text of every kind of post.
+    func partControls<Extra: View>(key: String, fallback: Double, range: ClosedRange<Double>,
                                           sizeBinding: Binding<Double>? = nil,
                                           rotatable: Bool = false,
                                           @ViewBuilder extra: () -> Extra) -> some View {
@@ -751,8 +383,7 @@ struct ControlsPanel: View {
                 style.turns = value == 0 ? nil : value
                 project.setPartLook(style, key: key)
             })
-        return DisclosureGroup(title) {
-            VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
                 sizeSlider("Size", value: size, range: range)
                 if rotatable {
                     Picker("Rotation", selection: turns) {
@@ -812,62 +443,10 @@ struct ControlsPanel: View {
                 }
                 inner
             }
-            .padding(.top, 6)
-        }
-    }
-
-    // MARK: Scores page
-
-    private var scoresPage: some View {
-        let boxOn: Bool = project.textSettings.scoreBox == true
-        return VStack(alignment: .leading, spacing: 12) {
-            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.2...1.0)
-
-            HStack(spacing: 8) {
-                Text("Score font")
-                Spacer(minLength: 8)
-                fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
-                    Picker("Score font", selection: $project.scoreFontChoice) {
-                        Text("Same as title").tag(String?.none)
-                        Text("System").tag(String?.some(""))
-                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
-                    }
-                }
-            }
-
-            Toggle("Colored box behind the scores", isOn: scoreBoxBinding)
-
-            scoreRow("Home", home: true, boxOn: boxOn)
-            glowRow("Home", home: true)
-            scoreRow("Away", home: false, boxOn: boxOn)
-            glowRow("Away", home: false)
-            gradientRow("Home", home: true)
-            gradientRow("Away", home: false)
-            if project.textSettings.homeScoreGradient == true || project.textSettings.awayScoreGradient == true {
-                sizeSlider("Gradient", value: glowBinding(\.scoreGradientAmount, default: 0.4), range: 0.1...0.8, reset: 0.4)
-            }
-            if project.textSettings.homeScoreGlowHex != nil || project.textSettings.awayScoreGlowHex != nil {
-                sizeSlider("Glow size", value: glowBinding(\.scoreGlowSize, default: 1.0), range: 0.3...2.0, reset: 1.0)
-                sizeSlider("Spread", value: glowBinding(\.scoreGlowSpread, default: 1.0), range: 0.2...2.0, reset: 1.0)
-                sizeSlider("Strength", value: glowBinding(\.scoreGlowOpacity, default: 0.6), range: 0.1...1.0, reset: 0.6)
-            }
-
-            // Dark edge around filled digits (shared with the texts)
-            if !boxOn {
-                HStack(spacing: 12) {
-                    Text("Border").frame(width: 56, alignment: .leading)
-                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
-                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                        .labelsHidden()
-                        .disabled(!project.textSettings.outline)
-                    Spacer()
-                }
-            }
-        }
     }
 
     /// Gradient in the digits of one score (lighter at the top, darker at the bottom, around the digit color).
-    private func gradientRow(_ title: String, home: Bool) -> some View {
+    func gradientRow(_ title: String, home: Bool) -> some View {
         let on: Binding<Bool> = outlinedBinding(home ? \.homeScoreGradient : \.awayScoreGradient)
         return HStack(spacing: 12) {
             Text("\(title) gradient").frame(width: 110, alignment: .leading)
@@ -877,7 +456,7 @@ struct ControlsPanel: View {
     }
 
     /// Glow of one score: on/off and its color (default orange-red).
-    private func glowRow(_ title: String, home: Bool) -> some View {
+    func glowRow(_ title: String, home: Bool) -> some View {
         let hexBinding: Binding<String?> = Binding<String?>(
             get: { home ? project.textSettings.homeScoreGlowHex : project.textSettings.awayScoreGlowHex },
             set: { (value: String?) in
@@ -901,7 +480,7 @@ struct ControlsPanel: View {
         }
     }
 
-    private func glowBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>, default fallback: Double) -> Binding<Double> {
+    func glowBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>, default fallback: Double) -> Binding<Double> {
         Binding<Double>(
             get: { project.textSettings[keyPath: keyPath] ?? fallback },
             set: { (value: Double) in
@@ -912,7 +491,7 @@ struct ControlsPanel: View {
     }
 
     /// One score: filled or outlined, the digit color and, with a box, the box color.
-    private func scoreRow(_ title: String, home: Bool, boxOn: Bool) -> some View {
+    func scoreRow(_ title: String, home: Bool, boxOn: Bool) -> some View {
         HStack(spacing: 12) {
             Text(title).frame(width: 56, alignment: .leading)
             if boxOn {
@@ -934,28 +513,17 @@ struct ControlsPanel: View {
             }
         }
     }
-
-    // MARK: - Output
-
-    private var outputPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle("Show safe zone (dimmed, red lines, items snap to it)", isOn: $showSafeZone)
-            Toggle("Export as JPEG (otherwise PNG)", isOn: $exportAsJPEG)
-            caption("Save the image with the Save button. It is stored in your photo library.")
-        }
-    }
-
     // MARK: - Helpers
 
     /// Display name of a font choice; nil means "same as" the other font.
-    private func fontLabel(_ name: String?, same: String?) -> String {
+    func fontLabel(_ name: String?, same: String?) -> String {
         guard let name else { return same ?? "System" }
         if name.isEmpty { return "System" }
         return fontManager.allFonts.first { $0.postScriptName == name }?.displayName ?? name
     }
 
     /// A font menu whose label stays on one line; a long font name is shortened in the middle.
-    private func fontMenu<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
+    func fontMenu<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         Menu {
             content()
         } label: {
@@ -967,17 +535,18 @@ struct ControlsPanel: View {
         }
     }
 
-    private func caption(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+    /// A hint: a small button that shows the text in a popover.
+    func caption(_ text: String) -> some View {
+        InfoNote(text: text)
     }
 
-    private func colorBinding(_ keyPath: WritableKeyPath<TextStyleSettings, String>) -> Binding<Color> {
+    func colorBinding(_ keyPath: WritableKeyPath<TextStyleSettings, String>) -> Binding<Color> {
         Binding(get: { Color(hex: project.textSettings[keyPath: keyPath]) },
                 set: { project.textSettings[keyPath: keyPath] = $0.hexString })
     }
 
     /// An on/off switch stored as an optional flag in the text style (nil = off).
-    private func outlinedBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Bool?>) -> Binding<Bool> {
+    func outlinedBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Bool?>) -> Binding<Bool> {
         Binding(get: { project.textSettings[keyPath: keyPath] == true },
                 set: { on in
                     var settings: TextStyleSettings = project.textSettings
@@ -987,7 +556,7 @@ struct ControlsPanel: View {
     }
 
     /// Digit color of one score; falls back to the shared score color.
-    private func ownScoreColorBinding(home: Bool) -> Binding<Color> {
+    func ownScoreColorBinding(home: Bool) -> Binding<Color> {
         Binding(get: {
                     let settings: TextStyleSettings = project.textSettings
                     let own: String? = home ? settings.homeScoreFillHex : settings.awayScoreFillHex
@@ -1001,7 +570,7 @@ struct ControlsPanel: View {
     }
 
     /// Box color of one score; falls back to the shared box color.
-    private func ownScoreBoxBinding(home: Bool) -> Binding<Color> {
+    func ownScoreBoxBinding(home: Bool) -> Binding<Color> {
         Binding(get: {
                     let settings: TextStyleSettings = project.textSettings
                     let own: String? = home ? settings.homeScoreBoxHex : settings.awayScoreBoxHex
@@ -1015,7 +584,7 @@ struct ControlsPanel: View {
     }
 
     /// Switching the box on also makes the digits black if the user has not chosen a digit color yet.
-    private var scoreBoxBinding: Binding<Bool> {
+    var scoreBoxBinding: Binding<Bool> {
         Binding(get: { project.textSettings.scoreBox == true },
                 set: { on in
                     var settings = project.textSettings
@@ -1026,26 +595,19 @@ struct ControlsPanel: View {
     }
 
     /// A size stored as an optional (nil = 100 %).
-    private func scaleBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>) -> Binding<Double> {
+    func scaleBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>) -> Binding<Double> {
         Binding<Double>(
             get: { project.textSettings[keyPath: keyPath] ?? 1.0 },
             set: { (newValue: Double) in project.textSettings[keyPath: keyPath] = newValue }
         )
     }
 
-    /// Slider row with a label and the value in percent. A double tap puts it back to `reset`.
-    private func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, reset: Double = 1.0) -> some View {
-        HStack {
-            Text(title).frame(width: 90, alignment: .leading)
-            Slider(value: value, in: range)
-            Text("\(Int((value.wrappedValue * 100).rounded())) %")
-                .font(.caption.monospacedDigit())
-                .frame(width: 48, alignment: .trailing)
-        }
-        .resetOnDoubleTap(value, to: reset)
+    /// Slider row with label, value in percent and a reset button (the same everywhere in the app).
+    func sizeSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, reset: Double = 1.0) -> some View {
+        ParamSlider(title: title, value: value, range: range, reset: reset)
     }
 
-    private func teamButton(_ side: TeamSide, _ team: TeamRef?) -> some View {
+    func teamButton(_ side: TeamSide, _ team: TeamRef?) -> some View {
         Button { pickTeam(side) } label: {
             HStack(spacing: 6) {
                 if let team, let image = LogoStore.shared.image(named: team.logoFileName) {
@@ -1060,7 +622,7 @@ struct ControlsPanel: View {
         .buttonStyle(.bordered)
     }
 
-    private func scoreField(_ label: String, value: Binding<Int>) -> some View {
+    func scoreField(_ label: String, value: Binding<Int>) -> some View {
         VStack(spacing: 4) {
             Text(label).font(.caption).lineLimit(1)
             HStack(spacing: 6) {
@@ -1070,6 +632,7 @@ struct ControlsPanel: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 64)
                     .focused($focused)
+                    .selectAllOnEdit()
                 Stepper("", value: value, in: 0...199).labelsHidden()
             }
         }

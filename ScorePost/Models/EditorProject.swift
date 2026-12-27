@@ -41,13 +41,44 @@ final class EditorProject {
     private var scores: [String: ScorePair] = ScoreStore.load()
 
     /// Overlay choice and orientation per kind of post, saved across launches.
-    private var looks: [String: KindLook] = LookStore.load()
+    private var looks: [String: KindLook] = LookStore.load() {
+        didSet { noteStyleChange(before: StyleSnapshot(looks: oldValue, textOffsets: textOffsets, gameDaySetups: gameDaySetups)) }
+    }
 
     /// Where the user dragged the title of halftime/final (per post kind and format).
-    private var textOffsets: [String: SlotOffset] = TextLayoutStore.load()
+    private var textOffsets: [String: SlotOffset] = TextLayoutStore.load() {
+        didSet { noteStyleChange(before: StyleSnapshot(looks: looks, textOffsets: oldValue, gameDaySetups: gameDaySetups)) }
+    }
 
     /// Game day layout, logo arrangement and address per home team.
-    private var gameDaySetups: [String: GameDaySetup] = GameDaySetupStore.load()
+    private var gameDaySetups: [String: GameDaySetup] = GameDaySetupStore.load() {
+        didSet { noteStyleChange(before: StyleSnapshot(looks: looks, textOffsets: textOffsets, gameDaySetups: oldValue)) }
+    }
+
+    // MARK: - Undo history of the look (colors, sizes, positions, overlay), not of scores, texts or photos
+
+    /// Everything that makes up the look of the posts.
+    struct StyleSnapshot: Equatable {
+        var looks         : [String: KindLook]
+        var textOffsets   : [String: SlotOffset]
+        var gameDaySetups : [String: GameDaySetup]
+    }
+
+    private(set) var undoStack: [StyleSnapshot] = []
+    private(set) var redoStack: [StyleSnapshot] = []
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+
+    /// Hold-to-compare: shows the photo without overlay and texts while true.
+    var showOriginal: Bool = false
+
+    /// The state before a series of quick changes (a slider drag is many changes, but one step to undo).
+    @ObservationIgnored private var burstStart: StyleSnapshot?
+    @ObservationIgnored private var historyTask: Task<Void, Never>?
+    @ObservationIgnored private var applyingHistory: Bool = false
+
+    /// Looks the user saved by name (per league).
+    var savedLooks: [SavedLook] = SavedLookStore.load()
 
     /// Player of the match: names, number and statistics (saved per league).
     var player: PlayerInfo = PlayerStore.load() {
@@ -115,10 +146,16 @@ final class EditorProject {
         LeagueScope.setCurrent(id)
         leagueID      = id
 
+        applyingHistory = true
         scores        = ScoreStore.load()
         looks         = LookStore.load()
         textOffsets   = TextLayoutStore.load()
         gameDaySetups = GameDaySetupStore.load()
+        savedLooks    = SavedLookStore.load()
+        applyingHistory = false
+        burstStart    = nil
+        undoStack     = []
+        redoStack     = []
         player        = PlayerStore.load()
         date          = GameDayDateStore.load() ?? Date()
 
@@ -1363,5 +1400,173 @@ final class EditorProject {
         } else {
             SessionPhotoStore.shared.save(transform: transform, kind: template.kind)
         }
+    }
+}
+
+
+// MARK: - Undo, saved looks, copying a style, quick actions
+
+extension EditorProject {
+    fileprivate var currentSnapshot: StyleSnapshot {
+        StyleSnapshot(looks: looks, textOffsets: textOffsets, gameDaySetups: gameDaySetups)
+    }
+
+    /// Called whenever the look changes. Changes that follow each other within 0.6 s count as one step.
+    fileprivate func noteStyleChange(before: StyleSnapshot) {
+        guard !applyingHistory else { return }
+        if burstStart == nil { burstStart = before }
+        historyTask?.cancel()
+        historyTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self?.flushHistory()
+        }
+    }
+
+    /// Closes the running series of changes and makes it one undo step.
+    func flushHistory() {
+        guard let start = burstStart else { return }
+        burstStart = nil
+        historyTask = nil
+        if start != currentSnapshot {
+            undoStack.append(start)
+            if undoStack.count > 60 { undoStack.removeFirst() }
+            redoStack.removeAll()
+        }
+    }
+
+    func undo() {
+        flushHistory()
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(currentSnapshot)
+        restore(previous)
+    }
+
+    func redo() {
+        flushHistory()
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(currentSnapshot)
+        restore(next)
+    }
+
+    private func restore(_ snapshot: StyleSnapshot) {
+        applyingHistory = true
+        looks         = snapshot.looks
+        textOffsets   = snapshot.textOffsets
+        gameDaySetups = snapshot.gameDaySetups
+        applyingHistory = false
+        LookStore.save(looks)
+        TextLayoutStore.save(textOffsets)
+        GameDaySetupStore.save(gameDaySetups)
+        applyMaskFormat()
+        clampTransform()
+    }
+
+    // MARK: Saved looks
+
+    /// Saves the look of the current kind of post under a name.
+    func saveCurrentLook(named name: String) {
+        let kind: String = template.kind.rawValue
+        var entry: SavedLook = SavedLook(name: name, kind: kind, look: looks[kind] ?? newLook)
+        entry.look.title      = nil
+        entry.look.sponsorID  = nil
+        entry.look.sponsor2ID = nil
+        let prefix: String = "\(kind)|"
+        entry.offsets = textOffsets.filter { $0.key.hasPrefix(prefix) }
+        if template.kind == .gameDay, var setup = gameDaySetups[setupKey] {
+            setup.address    = ""
+            setup.extraTexts = nil
+            setup.extraOn    = nil
+            setup.dateText   = nil
+            setup.timeText   = nil
+            entry.setup = setup
+        }
+        savedLooks.append(entry)
+        SavedLookStore.save(savedLooks)
+    }
+
+    func deleteSavedLook(_ entry: SavedLook) {
+        savedLooks.removeAll { $0.id == entry.id }
+        SavedLookStore.save(savedLooks)
+    }
+
+    /// Puts a saved look on the current post (only a look of the same kind of post fits).
+    func applySavedLook(_ entry: SavedLook) {
+        guard entry.kind == template.kind.rawValue else { return }
+        let kind: String = entry.kind
+        var look: KindLook = entry.look
+        let current: KindLook? = looks[kind]
+        look.title      = current?.title
+        look.sponsorID  = current?.sponsorID
+        look.sponsor2ID = current?.sponsor2ID
+        looks[kind] = look
+        LookStore.save(looks)
+
+        let prefix: String = "\(kind)|"
+        var kept: [String: SlotOffset] = textOffsets.filter { !$0.key.hasPrefix(prefix) }
+        for (offsetKey, value) in entry.offsets { kept[offsetKey] = value }
+        textOffsets = kept
+        TextLayoutStore.save(textOffsets)
+
+        if template.kind == .gameDay, let saved = entry.setup {
+            var setup: GameDaySetup = gameDaySetups[setupKey] ?? GameDaySetup()
+            setup.logosVertical = saved.logosVertical
+            setup.logosFree     = saved.logosFree
+            setup.freeVersus    = saved.freeVersus
+            setup.styles        = saved.styles
+            setup.namesMode     = saved.namesMode
+            setup.versusMode    = saved.versusMode
+            setup.versusCustom  = saved.versusCustom
+            setup.offsets       = saved.offsets
+            gameDaySetups[setupKey] = setup
+            GameDaySetupStore.save(gameDaySetups)
+        }
+        applyMaskFormat()
+        clampTransform()
+    }
+
+    /// Copies colors, fonts, sizes, glow, overlay and photo look of this post to another kind of post.
+    func copyStyle(to target: TemplateKind) {
+        let from: String = template.kind.rawValue
+        let to: String = target.rawValue
+        guard from != to, let source = looks[from] else { return }
+        var dest: KindLook = looks[to] ?? KindLook()
+        if looks[to] == nil { dest.orientation = target == .player ? .verticalLeft : .horizontal }
+        dest.text            = source.text
+        dest.dim             = source.dim
+        dest.overlayHex      = source.overlayHex
+        dest.photoMono       = source.photoMono
+        dest.photoTintHex    = source.photoTintHex
+        dest.photoTintAmount = source.photoTintAmount
+        looks[to] = dest
+        LookStore.save(looks)
+    }
+
+    // MARK: Quick actions
+
+    /// Home and away swap places: teams and scores.
+    func swapTeams() {
+        guard template.kind == .halftime || template.kind == .final else { return }
+        let home: TeamRef? = homeTeam
+        let away: TeamRef? = awayTeam
+        let homePoints: Int = homeScore
+        let awayPoints: Int = awayScore
+        selectHomeTeam(away)
+        selectAwayTeam(home)
+        homeScore = awayPoints
+        awayScore = homePoints
+    }
+
+    /// Halftime done: the final post starts with the same teams, the same score and (if it has none) the same photo.
+    func continueAsFinal() {
+        guard template.kind == .halftime,
+              let target = TemplateStore.shared.templates.first(where: { (item: Template) -> Bool in item.kind == .final }) else { return }
+        scores[TemplateKind.final.rawValue] = scores[TemplateKind.halftime.rawValue] ?? ScorePair()
+        ScoreStore.save(scores)
+        if photoStates[.final] == nil, let state = photoStates[.halftime] {
+            photoStates[.final] = state
+            SessionPhotoStore.shared.save(image: state.image, transform: state.transform, kind: .final)
+        }
+        select(template: target)
     }
 }

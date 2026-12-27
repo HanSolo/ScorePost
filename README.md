@@ -129,7 +129,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   `eu.hansolo.scorepost.package` (extension `scorepost`) and a document type in Info (`onOpenURL` handles the file).
 
 **Quick and Design mode**
-- A switch at the top ("Quick" / "Design", remembered) separates the two jobs. Quick shows only Photo (choose, zoom), Match (teams, score, date, address) and Settings, which is all you need during a game once the look is set. Design adds Layout, Text, the Game Day Design tab and the photo look. The Quick mode is the default.
+- A switch at the top ("Quick" / "Design", remembered) separates the two jobs. Quick shows only Photo and Match (teams with a swap button, scores with big plus and minus buttons, title, "Continue as Final" for halftime posts). Design adds Style and Elements. Settings (safe zone, JPEG export) sit behind the gear in the navigation bar. Quick is the default.
 - The panel under the preview has a grip: drag it up or down, or tap it, to switch between small, medium and large (remembered). In the Design tab, tapping a text in the preview selects it for styling and dragging moves it; the sections of the tab fold in and out.
 
 **Game Day design** (tab "Design", only for the Game Day post; saved per home team)
@@ -194,22 +194,11 @@ Keys carry the league id as suffix (`ScorePost.scores.<league id>`), session pho
 | Models | `Template`, `SampleTemplates`, `CanvasFormat`, `PhotoTransform`, `EditorProject`, `Mask`, `TextLayoutStore`, `Team`, `League`, `Sponsor` | Templates with normalized slots (layout engine in `SampleTemplates`), editor state, looks, positions, SwiftData models |
 | Rendering | `CanvasView`, `OutlinedText`, `ScoreFontFitter`, `MaskProvider`, `ExportRenderer` | One view renders preview and export (layers: photo, mask, slots) |
 | Services | `LogoProcessor`, `LogoStore`, `MaskProcessor`, `MaskStore`, `FontManager`, `PhotoSaver`, `ScoreStore`, `LeagueScope`, `SessionPhotoStore`, `GameDayPhotoStore`, `TemplateStore` | Image processing, persistence, font registration, add-only save to Photos |
-| Views | `RootView`, `EditorView`, `PreviewArea`, `ControlsPanel`, `LibraryView`, `MaskViews`, `TeamViews`, `LeagueViews`, `SponsorViews`, `AboutView` | Editor with tool bar (Photo, Match, Layout, Text, Output), library for logos, overlays and fonts |
+| Views | `RootView`, `EditorView`, `PreviewArea`, `ControlsPanel`, `LibraryView`, `MaskViews`, `TeamViews`, `LeagueViews`, `SponsorViews`, `AboutView` | Editor with tool bar (Photo, Match, Style, Elements) and a gear for settings, library for logos, overlays and fonts |
 | Support | `AppDirectories`, `Color+Hex`, `ImageLoader`, `PostDateFormat` | Helpers; date format is fixed (`dd.MM.yyyy`, `HH:mm`, en_US_POSIX) |
 
 Built-in templates: Halftime, Final, Game Day, each for all five formats. The built-in mask is drawn in code.
 Logos are imported by the user; none are bundled.
-
-- **Rotated title and subtitle:** in the Text tab, "Title" (all four post types) and "Subtitle" (Game Day) have a Rotation row (0, 90, 180, 270 degrees). The frame turns around its center and, for a quarter turn, becomes as long as the text, so the selection frame and the touch area match; the text is then moved and sized like any other. Stored as `turns` (quarter turns clockwise, optional) in `PartStyle` (halftime, final, player) or `ItemStyle` (Game Day), and as `SlotStyle.turns` in the drawn slot.
-
-- **Separate logo sizes:** under "Logo size" two sliders "Home logo" and "Away logo" (40 to 160 %, double-tap resets) scale each team logo on its own around its center, in halftime, final and Game Day. Stored per post type as `KindLook.homeLogoScale`, `awayLogoScale` (optional); applied in `EditorProject.variant` to the logo slot frames, so the move frames and the plates behind the logos follow.
-
-- **Score glow:** in the Scores tab each score has a "glow" switch with its own color (default orange-red) and a shared "Glow size" slider (30 to 200 %). Drawn as three stacked soft shadows behind the digits in `SlotView.text`, so it works with fill, outline, border and box. Stored as `TextStyleSettings.homeScoreGlowHex`, `awayScoreGlowHex` (nil = off), `scoreGlowSize`, and per slot as `SlotStyle.glowHex`, `glowSize`.
-- Glow settings (shared by both scores): "Glow size" (radius), "Spread" (how far the soft outer layers reach, 20 to 200 %) and "Strength" (opacity, 10 to 100 %, default 60 %). Base radius is 7 % of the font size. Stored as `scoreGlowSize`, `scoreGlowSpread`, `scoreGlowOpacity` (optional); the three shadows have radius r, r * (1 + 1.2 * spread), r * (1 + 3 * spread) and opacity s, 0.8 s, 0.55 s.
-
-- **Score gradient:** each score has a "gradient" switch (Scores tab) and a shared "Gradient" slider (10 to 80 %, default 40 %). The digits are filled top to bottom with a lighter color, the fill color and a darker color (the fill mixed with white or black by that amount); the colors sit between the top of the digits and the baseline, measured from the font metrics. Only the fill changes, not the border or the glow; outlined scores have no fill and stay as they are. Stored as `TextStyleSettings.homeScoreGradient`, `awayScoreGradient`, `scoreGradientAmount` and `SlotStyle.gradientAmount`.
-
-- **Score size down to 20 %:** the "Score size" slider now goes from 20 to 100 % (was 50 to 100 %). It is stored per post type, so halftime and final can have different sizes. Both scores always share one size, the smaller one that fits the longer score, so a three-digit score shrinks both.
 
 ## Fonts and licenses
 
@@ -224,3 +213,25 @@ DINbek Black (derived from FF DIN, commercial).
 ScorePost is released under the Apache License 2.0 (see `LICENSE` in the repository). The bundled fonts keep their own
 license, the SIL Open Font License 1.1 (see Fonts and licenses). Team logos, sponsor logos and overlays are not part of
 the app and stay with their owners.
+
+- **Rotated title and subtitle:** in the Text tab, "Title" (all four post types) and "Subtitle" (Game Day) have a Rotation row (0, 90, 180, 270 degrees). The frame turns around its center and, for a quarter turn, becomes as long as the text, so the selection frame and the touch area match; the text is then moved and sized like any other. Stored as `turns` (quarter turns clockwise, optional) in `PartStyle` (halftime, final, player) or `ItemStyle` (Game Day), and as `SlotStyle.turns` in the drawn slot.
+
+- **Separate logo sizes:** under "Logo size" two sliders "Home logo" and "Away logo" (40 to 160 %, double-tap resets) scale each team logo on its own around its center, in halftime, final and Game Day. Stored per post type as `KindLook.homeLogoScale`, `awayLogoScale` (optional); applied in `EditorProject.variant` to the logo slot frames, so the move frames and the plates behind the logos follow.
+
+- **Score glow:** in the Scores tab each score has a "glow" switch with its own color (default orange-red) and a shared "Glow size" slider (30 to 200 %). Drawn as three stacked soft shadows behind the digits in `SlotView.text`, so it works with fill, outline, border and box. Stored as `TextStyleSettings.homeScoreGlowHex`, `awayScoreGlowHex` (nil = off), `scoreGlowSize`, and per slot as `SlotStyle.glowHex`, `glowSize`.
+- Glow settings (shared by both scores): "Glow size" (radius), "Spread" (how far the soft outer layers reach, 20 to 200 %) and "Strength" (opacity, 10 to 100 %, default 60 %). Base radius is 7 % of the font size. Stored as `scoreGlowSize`, `scoreGlowSpread`, `scoreGlowOpacity` (optional); the three shadows have radius r, r * (1 + 1.2 * spread), r * (1 + 3 * spread) and opacity s, 0.8 s, 0.55 s.
+- **Score gradient:** each score has a "gradient" switch (Scores tab) and a shared "Gradient" slider (10 to 80 %, default 40 %). The digits are filled top to bottom with a lighter color, the fill color and a darker color (the fill mixed with white or black by that amount); the colors sit between the top of the digits and the baseline, measured from the font metrics. Only the fill changes, not the border or the glow; outlined scores have no fill and stay as they are. Stored as `TextStyleSettings.homeScoreGradient`, `awayScoreGradient`, `scoreGradientAmount` and `SlotStyle.gradientAmount`.
+- **Score size down to 20 %:** the "Score size" slider now goes from 20 to 100 % (was 50 to 100 %). It is stored per post type, so halftime and final can have different sizes. Both scores always share one size, the smaller one that fits the longer score, so a three-digit score shrinks both.
+
+
+## UI rebuild (Photo, Match, Style, Elements)
+
+- **Four tabs:** Photo, Match, Style, Elements (Quick mode: Photo and Match). `EditorTool` in `ControlsPanel.swift` is the shell; the tabs are `extension ControlsPanel` in `MatchPanel.swift`, `StylePanel.swift`, `ElementsPanel.swift`. The old Layout, Text, Design and Output tabs are gone; `GameDayStylePanel.swift` now only holds `PlateEditor`.
+- **Element inspector:** tap an element in the preview (or choose its chip in the bar under the preview) and the Elements tab shows only that element, always in the same order: text, size, rotation (title and subtitle), color, filled or outlined, border, font, then its effects (`ItemEffectsEditor`: capitals, shadow, lines, spacing, icon, plate) and, for scores, gradient and glow. Nothing selected: settings shared by all texts and the Position section (grid, reset positions). Tapping an item while the Style tab is open jumps to Elements.
+- **Style tab:** Looks (starter looks for Game Day, saved looks, copy style to another kind of post, back to plain design), overlay and format, arrangement, logos with separate sizes, team names and separator, sponsors, photo look.
+- **Saved looks:** `SavedLook`/`SavedLookStore` (per league). A look keeps `KindLook`, offsets and, for Game Day, the setup; not texts, scores or photos. `copyStyle(to:)` copies text style, overlay darkness and photo look to another kind.
+- **Undo and redo:** `EditorProject` records snapshots of looks, text offsets and Game Day setups (changes within 0.6 s count as one step). Buttons in `EditBar` under the preview in Design mode.
+- **Hold to compare:** while the button in `EditBar` is touched, `CanvasView` shows only the photo.
+- **Shared controls (`Kit.swift`):** `ParamSlider` (reset button, double tap resets), `InfoNote` (info popover instead of caption text), `KitSection` (collapsible, remembered), `KitRow`.
+- **Quick actions:** `swapTeams()`, `continueAsFinal()`, big score buttons.
+- Written blind like everything else: never compiled. Expect compiler fixes; use Product > Clean Build Folder.

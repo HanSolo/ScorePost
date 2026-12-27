@@ -48,6 +48,8 @@ private enum LeagueSheet: String, Identifiable {
 /// Menu showing the active league. Choosing another league calls `onSelect` with its id.
 struct LeagueSwitcher: View {
     let onSelect: (UUID) -> Void
+    /// Only the icon and the arrow (no name), for a narrow navigation bar.
+    var iconOnly: Bool = false
 
     @Query(sort: [SortDescriptor(\League.sortOrder), SortDescriptor(\League.createdAt)]) private var leagues: [League]
     @AppStorage(LeagueScope.activeKey) private var activeLeague = ""
@@ -90,7 +92,7 @@ struct LeagueSwitcher: View {
                 } label: {
                     HStack(spacing: 6) {
                         LeagueIcon(name: active?.name ?? "", iconFileName: active?.iconFileName ?? "", size: 24)
-                        Text(active?.name ?? "League").lineLimit(1)
+                        if !iconOnly { Text(active?.name ?? "League").lineLimit(1) }
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     }
                 }
