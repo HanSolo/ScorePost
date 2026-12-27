@@ -267,6 +267,11 @@ struct SlotStyle: Codable, Hashable {
     var twoLines    : Bool?
     /// Rotation in quarter turns clockwise (the frame of the slot is already turned). nil = 0.
     var turns       : Int?
+    /// Glow around the text (hex color) and its size factor. nil = none.
+    var glowHex     : String?
+    var glowSize    : Double?
+    var glowSpread  : Double?
+    var glowOpacity : Double?
 }
 
 

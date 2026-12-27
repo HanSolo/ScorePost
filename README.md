@@ -202,6 +202,11 @@ Logos are imported by the user; none are bundled.
 
 - **Rotated title and subtitle:** in the Text tab, "Title" (all four post types) and "Subtitle" (Game Day) have a Rotation row (0, 90, 180, 270 degrees). The frame turns around its center and, for a quarter turn, becomes as long as the text, so the selection frame and the touch area match; the text is then moved and sized like any other. Stored as `turns` (quarter turns clockwise, optional) in `PartStyle` (halftime, final, player) or `ItemStyle` (Game Day), and as `SlotStyle.turns` in the drawn slot.
 
+- **Separate logo sizes:** under "Logo size" two sliders "Home logo" and "Away logo" (40 to 160 %, double-tap resets) scale each team logo on its own around its center, in halftime, final and Game Day. Stored per post type as `KindLook.homeLogoScale`, `awayLogoScale` (optional); applied in `EditorProject.variant` to the logo slot frames, so the move frames and the plates behind the logos follow.
+
+- **Score glow:** in the Scores tab each score has a "glow" switch with its own color (default orange-red) and a shared "Glow size" slider (30 to 200 %). Drawn as three stacked soft shadows behind the digits in `SlotView.text`, so it works with fill, outline, border and box. Stored as `TextStyleSettings.homeScoreGlowHex`, `awayScoreGlowHex` (nil = off), `scoreGlowSize`, and per slot as `SlotStyle.glowHex`, `glowSize`.
+- Glow settings (shared by both scores): "Glow size" (radius), "Spread" (how far the soft outer layers reach, 20 to 200 %) and "Strength" (opacity, 10 to 100 %, default 60 %). Base radius is 7 % of the font size. Stored as `scoreGlowSize`, `scoreGlowSpread`, `scoreGlowOpacity` (optional); the three shadows have radius r, r * (1 + 1.2 * spread), r * (1 + 3 * spread) and opacity s, 0.8 s, 0.55 s.
+
 ## Fonts and licenses
 
 All built-in fonts are under the SIL Open Font License 1.1 (Orbitron Bold, Anton, Archivo Black, Big Shoulders Bold,

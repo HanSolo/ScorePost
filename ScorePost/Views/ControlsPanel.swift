@@ -475,6 +475,16 @@ struct ControlsPanel: View {
                 }
                 .pickerStyle(.segmented)
 
+                // Each logo on its own (e.g. a bigger home logo)
+                let homeScale: Binding<Double> = Binding<Double>(
+                    get: { project.logoScale(home: true) },
+                    set: { (value: Double) in project.setLogoScale(value, home: true) })
+                let awayScale: Binding<Double> = Binding<Double>(
+                    get: { project.logoScale(home: false) },
+                    set: { (value: Double) in project.setLogoScale(value, home: false) })
+                sizeSlider("Home logo", value: homeScale, range: 0.4...1.6)
+                sizeSlider("Away logo", value: awayScale, range: 0.4...1.6)
+
                 // Halftime/final in a row: logos beside the scores, or each logo above its score
                 if project.template.kind != .gameDay && project.orientation.isHorizontal {
                     Picker("Logo position", selection: $project.logosAbove) {
@@ -828,7 +838,14 @@ struct ControlsPanel: View {
             Toggle("Colored box behind the scores", isOn: scoreBoxBinding)
 
             scoreRow("Home", home: true, boxOn: boxOn)
+            glowRow("Home", home: true)
             scoreRow("Away", home: false, boxOn: boxOn)
+            glowRow("Away", home: false)
+            if project.textSettings.homeScoreGlowHex != nil || project.textSettings.awayScoreGlowHex != nil {
+                sizeSlider("Glow size", value: glowBinding(\.scoreGlowSize, default: 1.0), range: 0.3...2.0, reset: 1.0)
+                sizeSlider("Spread", value: glowBinding(\.scoreGlowSpread, default: 1.0), range: 0.2...2.0, reset: 1.0)
+                sizeSlider("Strength", value: glowBinding(\.scoreGlowOpacity, default: 0.6), range: 0.1...1.0, reset: 0.6)
+            }
 
             // Dark edge around filled digits (shared with the texts)
             if !boxOn {
@@ -842,6 +859,41 @@ struct ControlsPanel: View {
                 }
             }
         }
+    }
+
+    /// Glow of one score: on/off and its color (default orange-red).
+    private func glowRow(_ title: String, home: Bool) -> some View {
+        let hexBinding: Binding<String?> = Binding<String?>(
+            get: { home ? project.textSettings.homeScoreGlowHex : project.textSettings.awayScoreGlowHex },
+            set: { (value: String?) in
+                var settings: TextStyleSettings = project.textSettings
+                if home { settings.homeScoreGlowHex = value } else { settings.awayScoreGlowHex = value }
+                project.textSettings = settings
+            })
+        let on: Binding<Bool> = Binding<Bool>(
+            get: { hexBinding.wrappedValue != nil },
+            set: { (value: Bool) in hexBinding.wrappedValue = value ? (hexBinding.wrappedValue ?? "#FF3B1F") : nil })
+        let color: Binding<Color> = Binding<Color>(
+            get: { Color(hex: hexBinding.wrappedValue ?? "#FF3B1F") },
+            set: { (value: Color) in hexBinding.wrappedValue = value.hexString })
+        return HStack(spacing: 12) {
+            Text("\(title) glow").frame(width: 90, alignment: .leading)
+            Toggle("\(title) glow", isOn: on).labelsHidden()
+            ColorPicker("\(title) glow color", selection: color, supportsOpacity: false)
+                .labelsHidden()
+                .disabled(!on.wrappedValue)
+            Spacer()
+        }
+    }
+
+    private func glowBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>, default fallback: Double) -> Binding<Double> {
+        Binding<Double>(
+            get: { project.textSettings[keyPath: keyPath] ?? fallback },
+            set: { (value: Double) in
+                var settings: TextStyleSettings = project.textSettings
+                settings[keyPath: keyPath] = value
+                project.textSettings = settings
+            })
     }
 
     /// One score: filled or outlined, the digit color and, with a box, the box color.

@@ -277,7 +277,23 @@ private struct SlotView: View {
         }
     }
 
+    /// The text of a slot, with its glow (a soft colored halo, e.g. a red glow around an orange score).
     private func text(_ original: String, _ r: CGRect) -> AnyView {
+        let base: AnyView = plainText(original, r)
+        guard let hex = slot.style.glowHex else { return base }
+        let isScore: Bool = slot.kind.isScore && scoreFontSize != nil
+        let fontSize: CGFloat = isScore ? scoreFontSize! : r.height * slot.style.fontScale
+        let radius: CGFloat = fontSize * 0.07 * CGFloat(slot.style.glowSize ?? 1.0)
+        let spread: CGFloat = CGFloat(min(max(slot.style.glowSpread ?? 1.0, 0.2), 2.0))
+        let strength: Double = min(max(slot.style.glowOpacity ?? 0.6, 0.05), 1.0)
+        let color: Color = Color(hex: hex)
+        return AnyView(base
+            .shadow(color: color.opacity(strength), radius: radius)
+            .shadow(color: color.opacity(strength * 0.8), radius: radius * (1.0 + 1.2 * spread))
+            .shadow(color: color.opacity(strength * 0.55), radius: radius * (1.0 + 3.0 * spread)))
+    }
+
+    private func plainText(_ original: String, _ r: CGRect) -> AnyView {
         let item: ItemStyle? = slot.style.item
         let string: String = item?.uppercase == true ? original.uppercased() : original
         let isScore  = slot.kind.isScore && scoreFontSize != nil

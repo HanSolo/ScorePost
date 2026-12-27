@@ -119,6 +119,9 @@ struct KindLook: Codable, Equatable {
     /// nil = default (logos shown, medium, title shown).
     var showLogos   : Bool?
     var logoSize    : LogoSize?
+    /// Own size of each team logo on top of the logo size, 0.4...1.6. nil = 1.
+    var homeLogoScale: Double?
+    var awayLogoScale: Double?
     var showTitle   : Bool?
     /// Game day only. nil = shown.
     var showDateTime: Bool?
@@ -181,6 +184,13 @@ struct TextStyleSettings: Codable, Equatable {
     /// Draw a score as an outline without fill (each score on its own). Not with a box.
     var homeScoreOutlined : Bool?
     var awayScoreOutlined : Bool?
+    /// Glow around a score (hex color). nil = no glow. `scoreGlowSize` is shared: 1 = default, 0.3...2.
+    var homeScoreGlowHex  : String?
+    var awayScoreGlowHex  : String?
+    var scoreGlowSize     : Double?
+    /// How far the soft outer layers reach (0.2...2, nil = 1) and the strength of the glow (0.1...1, nil = 0.6).
+    var scoreGlowSpread   : Double?
+    var scoreGlowOpacity  : Double?
     /// Draw the other texts (title, date, time, address, "vs") as an outline without fill.
     var textOutlined      : Bool?
     /// Own sizes for date/time, "vs" and address (nil = 100 %). The title uses `textScale`.

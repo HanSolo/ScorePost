@@ -226,6 +226,20 @@ final class EditorProject {
             result.slots[i].rect.y += o.dy
         }
 
+        // Own size of each team logo: the frame grows or shrinks around its center
+        for i in result.slots.indices where result.slots[i].kind.isLogo {
+            let factor: Double = min(max(logoScale(home: result.slots[i].kind == .homeLogo), 0.4), 1.6)
+            if factor == 1.0 { continue }
+            var r: NormalizedRect = result.slots[i].rect
+            let cx: Double = r.x + r.width / 2
+            let cy: Double = r.y + r.height / 2
+            r.width  *= factor
+            r.height *= factor
+            r.x = cx - r.width / 2
+            r.y = cy - r.height / 2
+            result.slots[i].rect = r
+        }
+
         // Text color and size of this kind of post
         let ts = textSettings
         for i in result.slots.indices where !result.slots[i].kind.isLogo && result.slots[i].kind != .sponsor && result.slots[i].kind != .sponsor2 {
@@ -283,6 +297,10 @@ final class EditorProject {
                 let ownBox : String? = isHome ? ts.homeScoreBoxHex  : ts.awayScoreBoxHex
                 style.fillHex = ownFill ?? ts.scoreFillHex ?? ts.fillHex
                 let outlined: Bool? = isHome ? ts.homeScoreOutlined : ts.awayScoreOutlined
+                style.glowHex  = isHome ? ts.homeScoreGlowHex : ts.awayScoreGlowHex
+                style.glowSize = ts.scoreGlowSize
+                style.glowSpread  = ts.scoreGlowSpread
+                style.glowOpacity = ts.scoreGlowOpacity
                 if outlined == true, ts.scoreBox != true { style.hollow = true }
                 if ts.scoreBox == true {
                     // Colored box behind the digits: no outline, smaller digits so the box has room around them
@@ -549,6 +567,20 @@ final class EditorProject {
     /// Whether the "logos above" layout is really used: it needs logos, a horizontal arrangement and a score post.
     var logosAboveActive: Bool {
         template.kind != .gameDay && orientation.isHorizontal && showLogos && logosAbove
+    }
+
+    /// Own size of the home or away logo (1 = the size of the logo size setting).
+    func logoScale(home: Bool) -> Double {
+        let look: KindLook? = looks[template.kind.rawValue]
+        return (home ? look?.homeLogoScale : look?.awayLogoScale) ?? 1.0
+    }
+
+    func setLogoScale(_ value: Double, home: Bool) {
+        var look: KindLook = looks[template.kind.rawValue] ?? newLook
+        let stored: Double? = abs(value - 1.0) < 0.005 ? nil : value
+        if home { look.homeLogoScale = stored } else { look.awayLogoScale = stored }
+        looks[template.kind.rawValue] = look
+        LookStore.save(looks)
     }
 
     /// Small, medium or large team logos.
