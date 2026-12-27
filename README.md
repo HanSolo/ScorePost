@@ -209,6 +209,8 @@ Logos are imported by the user; none are bundled.
 
 - **Score gradient:** each score has a "gradient" switch (Scores tab) and a shared "Gradient" slider (10 to 80 %, default 40 %). The digits are filled top to bottom with a lighter color, the fill color and a darker color (the fill mixed with white or black by that amount); the colors sit between the top of the digits and the baseline, measured from the font metrics. Only the fill changes, not the border or the glow; outlined scores have no fill and stay as they are. Stored as `TextStyleSettings.homeScoreGradient`, `awayScoreGradient`, `scoreGradientAmount` and `SlotStyle.gradientAmount`.
 
+- **Score size down to 20 %:** the "Score size" slider now goes from 20 to 100 % (was 50 to 100 %). It is stored per post type, so halftime and final can have different sizes. Both scores always share one size, the smaller one that fits the longer score, so a three-digit score shrinks both.
+
 ## Fonts and licenses
 
 All built-in fonts are under the SIL Open Font License 1.1 (Orbitron Bold, Anton, Archivo Black, Big Shoulders Bold,

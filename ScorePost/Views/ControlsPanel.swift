@@ -821,7 +821,7 @@ struct ControlsPanel: View {
     private var scoresPage: some View {
         let boxOn: Bool = project.textSettings.scoreBox == true
         return VStack(alignment: .leading, spacing: 12) {
-            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.5...1.0)
+            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.2...1.0)
 
             HStack(spacing: 8) {
                 Text("Score font")
