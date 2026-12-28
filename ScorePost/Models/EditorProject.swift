@@ -1098,11 +1098,32 @@ final class EditorProject {
         return o
     }
 
+    /// Size of the title at "100 %" of its slider compared with the same title in a halftime post (the reference:
+    /// 5 % of the canvas height times 0.85). Every kind of post and layout draws its title from a frame of its own
+    /// height, so without this the same percentage gave different sizes. 1 = like the reference.
+    var titleSizeUnit: Double {
+        guard let slot = baseVariant?.slots.first(where: { (entry: Slot) -> Bool in entry.kind == .title }) else { return 1.0 }
+        let canvas: CGSize = format.size
+        let drawn: CGFloat = CGFloat(slot.rect.height) * canvas.height * CGFloat(slot.style.fontScale)
+        let reference: CGFloat = canvas.height * 0.05 * 0.85
+        guard reference > 0 else { return 1.0 }
+        return max(0.05, Double(drawn / reference))
+    }
+
     /// Moves a text (its center stays on the canvas) or the logo group (it stays fully on the canvas).
     func setOffset(_ offset: SlotOffset, for target: MoveTarget) {
         guard let slots = baseVariant?.slots, let r = unionRect(of: target, in: slots) else { return }
         var o = clamped(offset, rect: r, target: target)
+        o = snapped(o, rect: r, block: isBlock(target), excluding: [target])
+        o = clamped(o, rect: r, target: target)
+        store(o, for: target)
+    }
 
+    /// Snaps an offset of `r` to the canvas middle, other items, the safe zone and the grid, and shows the guides.
+    /// `r` is the frame without the offset: one item, or the bounding box of a group (then `block` is false, so only
+    /// its middle lines up, and `excluding` holds all members).
+    fileprivate func snapped(_ offset: SlotOffset, rect r: CGRect, block: Bool, excluding: Set<MoveTarget>) -> SlotOffset {
+        var o: SlotOffset = offset
         // Snap to the middle of the canvas when close (2.5 % of its width/height)
         let threshold = 0.025
         var guide = SnapGuide()
@@ -1111,12 +1132,12 @@ final class EditorProject {
 
         // Line up with the other items (centers; edges too if both are logos): snap and show a line
         let moved  = r.offsetBy(dx: o.dx, dy: o.dy)
-        let others = movableItems.filter { $0.target != target && !snapIgnore.contains($0.target) }
-        if !guide.vertical, let hit = alignment(of: moved, target: target, among: others, axis: .x) {
+        let others = movableItems.filter { !excluding.contains($0.target) && !snapIgnore.contains($0.target) }
+        if !guide.vertical, let hit = alignment(of: moved, block: block, among: others, axis: .x) {
             o.dx += hit.delta
             guide.linesX = [hit.line]
         }
-        if !guide.horizontal, let hit = alignment(of: moved, target: target, among: others, axis: .y) {
+        if !guide.horizontal, let hit = alignment(of: moved, block: block, among: others, axis: .y) {
             o.dy += hit.delta
             guide.linesY = [hit.line]
         }
@@ -1137,7 +1158,6 @@ final class EditorProject {
             let m2: CGRect = r.offsetBy(dx: o.dx, dy: o.dy)
             let stepX: Double = gridStep
             let stepY: Double = gridStep * Double(format.size.width / format.size.height)
-            let block: Bool = isBlock(target)
             if !guide.vertical, guide.linesX.isEmpty, guide.safeX.isEmpty,
                let hit = gridSnap(block ? [m2.minX, m2.midX, m2.maxX] : [m2.midX], step: stepX) {
                 o.dx += hit.delta
@@ -1149,8 +1169,6 @@ final class EditorProject {
                 guide.linesY = [hit.line]
             }
         }
-        o = clamped(o, rect: r, target: target)
-
         if (guide.vertical && !snapGuide.vertical) || (guide.horizontal && !snapGuide.horizontal)
             || (!guide.linesX.isEmpty && guide.linesX != snapGuide.linesX)
             || (!guide.linesY.isEmpty && guide.linesY != snapGuide.linesY)
@@ -1159,8 +1177,7 @@ final class EditorProject {
             UISelectionFeedbackGenerator().selectionChanged()
         }
         if guide != snapGuide { snapGuide = guide }
-
-        store(o, for: target)
+        return o
     }
 
     private enum Axis { case x, y }
@@ -1204,7 +1221,7 @@ final class EditorProject {
 
     /// The nearest alignment of `moved` with one of the other items on an axis (within 1.5 % of the canvas):
     /// center with center, and edge with edge when both are blocks. Returns the shift and the line to draw.
-    private func alignment(of moved: CGRect, target: MoveTarget, among others: [MoveItem], axis: Axis) -> (delta: Double, line: Double)? {
+    private func alignment(of moved: CGRect, block: Bool, among others: [MoveItem], axis: Axis) -> (delta: Double, line: Double)? {
         func values(_ r: CGRect, edges: Bool) -> [Double] {
             switch axis {
                 case .x: return edges ? [r.minX, r.midX, r.maxX] : [r.midX]
@@ -1214,7 +1231,7 @@ final class EditorProject {
         var best: (delta: Double, line: Double)?
         for item in others {
             let r     = CGRect(x: item.rect.x, y: item.rect.y, width: item.rect.width, height: item.rect.height)
-            let edges = isBlock(target) && isBlock(item.target)
+            let edges = block && isBlock(item.target)
             let mine  = values(moved, edges: edges)
             let theirs = values(r, edges: edges)
             for (i, m) in mine.enumerated() {
@@ -1672,21 +1689,41 @@ extension EditorProject {
     /// Moves all selected items by the same distance. The dragged one snaps to guides, the others follow it.
     func moveSelection(primary: MoveTarget, bases: [MoveTarget: SlotOffset], dx: Double, dy: Double) {
         guard let primaryBase = bases[primary] else { return }
-        snapIgnore = Set(bases.keys).subtracting([primary])
-        var o: SlotOffset = primaryBase
-        o.dx += dx
-        o.dy += dy
-        setOffset(o, for: primary)
-        guard bases.count > 1, let slots = baseVariant?.slots else { return }
-        let now: SlotOffset = offset(for: primary)
-        let moveX: Double = now.dx - primaryBase.dx
-        let moveY: Double = now.dy - primaryBase.dy
-        for (target, base) in bases where target != primary {
+        // One item: as before
+        guard bases.count > 1, let slots = baseVariant?.slots else {
+            var o: SlotOffset = primaryBase
+            o.dx += dx
+            o.dy += dy
+            setOffset(o, for: primary)
+            return
+        }
+        snapIgnore = Set(bases.keys)
+
+        // The group snaps as a whole: the guides and the grid use the middle of its bounding box
+        var box: CGRect?
+        for (target, base) in bases {
+            guard let r = unionRect(of: target, in: slots) else { continue }
+            let placed: CGRect = r.offsetBy(dx: base.dx, dy: base.dy)
+            box = box.map { (current: CGRect) -> CGRect in current.union(placed) } ?? placed
+        }
+        var move: SlotOffset = SlotOffset(dx: dx, dy: dy)
+        if let box { move = snapped(move, rect: box, block: false, excluding: Set(bases.keys)) }
+
+        // Nobody may leave the canvas: the whole group stops at the first item that would
+        for (target, base) in bases {
             guard let r = unionRect(of: target, in: slots) else { continue }
             var q: SlotOffset = base
-            q.dx += moveX
-            q.dy += moveY
-            store(clamped(q, rect: r, target: target), for: target)
+            q.dx += move.dx
+            q.dy += move.dy
+            let fit: SlotOffset = clamped(q, rect: r, target: target)
+            if abs(fit.dx - base.dx) < abs(move.dx) { move.dx = fit.dx - base.dx }
+            if abs(fit.dy - base.dy) < abs(move.dy) { move.dy = fit.dy - base.dy }
+        }
+        for (target, base) in bases {
+            var q: SlotOffset = base
+            q.dx += move.dx
+            q.dy += move.dy
+            store(q, for: target)
         }
     }
 

@@ -91,7 +91,7 @@ extension ControlsPanel {
             }
             .buttonStyle(.bordered)
 
-            InfoNote(text: "Tap the list button next to the item names to pick several items, one after the other. Drag in the preview or use the arrows to move them together. A group is selected and moved as one: tap any item of it. Align uses the outer edges of the selection; distribute keeps the first and the last item and spaces the rest evenly.")
+            InfoNote(text: "Tap the check mark button next to the item names to pick several items, one after the other. Drag in the preview or use the arrows to move them together. A group is selected and moved as one: tap any item of it. Align uses the outer edges of the selection; distribute keeps the first and the last item and spaces the rest evenly.")
             Divider()
         }
     }
@@ -208,8 +208,13 @@ extension ControlsPanel {
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .focused($focused)
-            partControls(key: ItemKey.title, fallback: 1.0, range: 0.3...2.5,
-                         sizeBinding: $project.textSettings.textScale, rotatable: true) { EmptyView() }
+            // The percentage is relative to the same title of a halftime post, so 100 % is the same size everywhere
+            let unit: Double = project.titleSizeUnit
+            let titleSize: Binding<Double> = Binding<Double>(
+                get: { project.textSettings.textScale * unit },
+                set: { (value: Double) in project.textSettings.textScale = value / unit })
+            partControls(key: ItemKey.title, fallback: 1.0, range: 0.3...4.0,
+                         sizeBinding: titleSize, rotatable: true, reset: unit) { EmptyView() }
             if kind == .gameDay {
                 ItemEffectsEditor(project: project, key: ItemKey.title)
             } else if kind == .player {

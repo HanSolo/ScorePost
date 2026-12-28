@@ -17,7 +17,7 @@ struct SelectionBar: View {
         return HStack(spacing: 8) {
             // Pick several items: tap them one after the other, then align, distribute or group them
             Button { project.multiSelectMode.toggle() } label: {
-                Image(systemName: "checklist")
+                Image(systemName: project.multiSelectMode ? "checkmark.circle.fill" : "checkmark.circle")
                     .font(.subheadline.weight(.semibold))
                     .frame(width: 34, height: 30)
                     .foregroundStyle(project.multiSelectMode ? Color.black : Color.primary)
