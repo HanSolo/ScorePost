@@ -390,7 +390,7 @@ extension ControlsPanel {
     }
 
     var numberInspector: some View {
-        partControls(key: "number", fallback: 1.0, range: 0.3...1.0) {
+        partControls(key: "number", fallback: 1.0, range: 0.3...3.0) {
             sizeSlider("Visibility", value: Binding(
                 get: { project.textSettings.numberOpacity ?? 0.3 },
                 set: { (value: Double) in project.textSettings.numberOpacity = value }), range: 0.05...1.0, reset: 0.3)

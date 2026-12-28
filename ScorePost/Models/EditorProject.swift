@@ -317,6 +317,19 @@ final class EditorProject {
                         factor = part(kind == .firstName ? "first" : "last").scale ?? shared
                     } else if kind == .number {
                         factor = part("number").scale ?? 1.0
+                        if factor > 1 {
+                            // Bigger than its area (up to 300 %): the frame grows around its center, so the number
+                            // can cover the photo. The text size follows the frame height.
+                            var grown: NormalizedRect = result.slots[i].rect
+                            let centerX: Double = grown.x + grown.width / 2
+                            let centerY: Double = grown.y + grown.height / 2
+                            grown.width  *= factor
+                            grown.height *= factor
+                            grown.x = centerX - grown.width / 2
+                            grown.y = centerY - grown.height / 2
+                            result.slots[i].rect = grown
+                            factor = 1.0
+                        }
                     } else {
                     switch kind {
                         case .homeScore, .awayScore: factor = ts.scoreScale
