@@ -32,7 +32,7 @@ Successor of the private HoopFrame app. Swift 5 language mode, SwiftUI, SwiftDat
   next to a RAW. A single file can be picked too. RAW (ARW, CR2/CR3, NEF, RAF, RW2, DNG ...) is decoded by Core Image
   (`CIRAWFilter`, scaled while decoding); which camera models work depends on the iOS version. Stars are read from
   `xmp:Rating` in the first 192 KB of the file (Nikon Z9 NEF verified); Sony keeps it in the MakerNote (tag 0x2002, `sonyRating`, checked with an ILCE-7 ARW
-  whose rating a tool had set; not yet with an in-camera rating); Canon EOS R5 CR3 has `xmp:Rating` at about 33 KB (works with the XMP reader); Fuji, Panasonic, Leica still to check with sample files. Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
+  whose rating a tool had set; not yet with an in-camera rating); Canon EOS R5 CR3 has `xmp:Rating` at about 33 KB (works with the XMP reader); Fuji X-H2S RAF verified (2026-12-28): `xmp:Rating` sits at about 65 KB inside the embedded JPEG, works with the XMP reader, no change needed, confirmed on a device; Panasonic and Leica still to check with sample files. Code: `Services/PhotoFiles.swift`, `Views/PhotoBrowserSheet.swift`.
 - The Save button in the tool bar is a filled capsule (accent color, white text; on the iPhone only the symbol), so it cannot be mistaken for the selected tab.
 - **Photo:** pinch to zoom, drag to pan in every direction (a photo edge can reach the middle of the canvas, so a small window in an overlay can show any part of the photo; borders that appear are filled with a blurred copy and are up to you), double tap to reset. Halftime/final photos survive app termination;
   Game Day photos are stored per home team.
