@@ -160,12 +160,12 @@ enum SampleTemplates {
         let lastH : CGFloat = nameArea.height * 0.38
         let gap   : CGFloat = nameArea.height * 0.02
         let top   : CGFloat = nameArea.midY - (firstH + gap + lastH) / 2
-        // Both names size their text from the height of their frame. The first name frame is lower, so its text
-        // gets the inverse factor: the same percentage then gives the same size. By default it is shown at
-        // `firstNameRatio` of the last name (see EditorProject.variant), as before.
-        var firstStyle: SlotStyle = SlotStyle()
-        firstStyle.fontScale = firstStyle.fontScale / SampleTemplates.firstNameRatio
-        slots.append(slot(.firstName, CGRect(x: nameArea.minX, y: top, width: nameArea.width, height: firstH), in: size, style: firstStyle))
+        // Both names get a frame of the same height (centered where the lower first-name frame used to be). A text
+        // is shrunk to fit the height of its frame, so a lower frame capped the first name: the same percentage
+        // gave a smaller text. The first name is shown at `firstNameRatio` of the last name by default
+        // (see EditorProject.variant), as before.
+        let firstCenter: CGFloat = top + firstH / 2
+        slots.append(slot(.firstName, CGRect(x: nameArea.minX, y: firstCenter - lastH / 2, width: nameArea.width, height: lastH), in: size))
         slots.append(slot(.lastName, CGRect(x: nameArea.minX, y: top + firstH + gap, width: nameArea.width, height: lastH), in: size))
 
         guard n > 0 else { return slots }

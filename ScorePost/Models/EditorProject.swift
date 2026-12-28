@@ -315,6 +315,16 @@ final class EditorProject {
                     } else if kind == .firstName || kind == .lastName {
                         let shared: Double = (ts.nameScale ?? 1.0) * (kind == .firstName ? SampleTemplates.firstNameRatio : 1.0)
                         factor = part(kind == .firstName ? "first" : "last").scale ?? shared
+                        if factor > 1 {
+                            // A text shrinks to fit the height of its frame: above 100 % the frame grows, so the
+                            // percentage keeps working (the same for both names).
+                            var grown: NormalizedRect = result.slots[i].rect
+                            let centerY: Double = grown.y + grown.height / 2
+                            grown.height *= factor
+                            grown.y = centerY - grown.height / 2
+                            result.slots[i].rect = grown
+                            factor = 1.0
+                        }
                     } else if kind == .number {
                         factor = part("number").scale ?? 1.0
                         if factor > 1 {
