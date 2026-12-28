@@ -19,15 +19,32 @@ struct ParamSlider: View {
     var reset : Double = 1.0
 
     @FocusState private var typing: Bool
+    /// What is in the field while typing. The slider follows as soon as the number is inside its range;
+    /// the text itself is never rewritten while the finger is on the keyboard (a clamped value used to
+    /// replace the first digit by the minimum, so typing "150" gave "30" and then "305").
+    @State private var draft: String = ""
 
-    /// The value as a whole percent; typing a number sets it (kept inside the range of the slider).
-    private var percent: Binding<Int> {
-        Binding<Int>(
-            get: { Int((value * 100).rounded()) },
-            set: { (newValue: Int) in
-                let typed: Double = Double(newValue) / 100.0
-                value = min(max(typed, range.lowerBound), range.upperBound)
+    private var shown: String { String(Int((value * 100).rounded())) }
+
+    private var fieldText: Binding<String> {
+        Binding<String>(
+            get: { typing ? draft : shown },
+            set: { (newText: String) in
+                let digits: String = newText.filter { (c: Character) -> Bool in c.isNumber }
+                draft = String(digits.prefix(3))
+                if let percent = Int(draft) {
+                    let typed: Double = Double(percent) / 100.0
+                    if typed >= range.lowerBound && typed <= range.upperBound { value = typed }
+                }
             })
+    }
+
+    /// Ends the input: the number is kept inside the range of the slider.
+    private func commit() {
+        if let percent = Int(draft) {
+            value = min(max(Double(percent) / 100.0, range.lowerBound), range.upperBound)
+        }
+        draft = shown
     }
 
     var body: some View {
@@ -40,13 +57,16 @@ struct ParamSlider: View {
                 .resetOnDoubleTap($value, to: reset)
             // The number can be typed: tap it, enter the percent, tap the check mark.
             HStack(spacing: 2) {
-                TextField("", value: percent, format: .number)
+                TextField("", text: fieldText)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .font(.caption.monospacedDigit())
                     .frame(width: 36)
                     .focused($typing)
                     .selectAllOnEdit()
+                    .onChange(of: typing) { (_: Bool, isTyping: Bool) in
+                        if isTyping { draft = shown } else { commit() }
+                    }
                     .accessibilityLabel("\(title) in percent")
                 Text("%").font(.caption).foregroundStyle(.secondary)
             }
