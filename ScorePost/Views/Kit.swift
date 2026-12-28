@@ -18,26 +18,60 @@ struct ParamSlider: View {
     let range : ClosedRange<Double>
     var reset : Double = 1.0
 
+    @FocusState private var typing: Bool
+
+    /// The value as a whole percent; typing a number sets it (kept inside the range of the slider).
+    private var percent: Binding<Int> {
+        Binding<Int>(
+            get: { Int((value * 100).rounded()) },
+            set: { (newValue: Int) in
+                let typed: Double = Double(newValue) / 100.0
+                value = min(max(typed, range.lowerBound), range.upperBound)
+            })
+    }
+
     var body: some View {
         let isDefault: Bool = abs(value - reset) <= 0.0001
         HStack(spacing: 8) {
-            Text(title).frame(width: 90, alignment: .leading)
+            Text(title)
+                .frame(width: 90, alignment: .leading)
+                .resetOnDoubleTap($value, to: reset)
             Slider(value: $value, in: range)
-            Text("\(Int((value * 100).rounded())) %")
-                .font(.caption.monospacedDigit())
-                .frame(width: 46, alignment: .trailing)
-            Button {
-                value = reset
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Image(systemName: "arrow.counterclockwise").font(.caption)
+                .resetOnDoubleTap($value, to: reset)
+            // The number can be typed: tap it, enter the percent, tap the check mark.
+            HStack(spacing: 2) {
+                TextField("", value: percent, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 36)
+                    .focused($typing)
+                    .selectAllOnEdit()
+                    .accessibilityLabel("\(title) in percent")
+                Text("%").font(.caption).foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
-            .opacity(isDefault ? 0.25 : 1.0)
-            .disabled(isDefault)
-            .accessibilityLabel("Reset \(title)")
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+            .background(Color.secondary.opacity(typing ? 0.3 : 0.12), in: RoundedRectangle(cornerRadius: 6))
+            if typing {
+                Button { typing = false } label: {
+                    Image(systemName: "checkmark.circle.fill").font(.body)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Done")
+            } else {
+                Button {
+                    value = reset
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: "arrow.counterclockwise").font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .opacity(isDefault ? 0.25 : 1.0)
+                .disabled(isDefault)
+                .accessibilityLabel("Reset \(title)")
+            }
         }
-        .resetOnDoubleTap($value, to: reset)
     }
 }
 

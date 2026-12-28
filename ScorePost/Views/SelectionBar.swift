@@ -13,12 +13,31 @@ struct SelectionBar: View {
     let project: EditorProject
 
     var body: some View {
-        HStack(spacing: 8) {
+        let selection: Set<MoveTarget> = project.selectionSet
+        return HStack(spacing: 8) {
+            // Pick several items: tap them one after the other, then align, distribute or group them
+            Button { project.multiSelectMode.toggle() } label: {
+                Image(systemName: "checklist")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 34, height: 30)
+                    .foregroundStyle(project.multiSelectMode ? Color.black : Color.primary)
+                    .background(project.multiSelectMode ? Color.orange : Color.secondary.opacity(0.18),
+                                in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Select several items")
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(project.movableItems) { item in
-                        let selected: Bool = project.selectedTarget == item.target
-                        Button { project.selectedTarget = selected ? nil : item.target } label: {
+                        let selected: Bool = selection.contains(item.target)
+                        Button {
+                            if project.multiSelectMode {
+                                project.toggleSelection(item.target)
+                            } else {
+                                project.selectedTarget = project.selectedTarget == item.target ? nil : item.target
+                            }
+                        } label: {
                             Text(item.target.label)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(1)

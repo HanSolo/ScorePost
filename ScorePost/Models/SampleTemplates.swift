@@ -47,6 +47,9 @@ enum SampleTemplates {
 
     // MARK: - Layouts
 
+    /// Default size of the first name relative to the last name (player post).
+    static let firstNameRatio: Double = 0.20 / 0.38
+
     private static func slot(_ kind: SlotKind, _ rect: CGRect, in size: CGSize, style: SlotStyle = SlotStyle()) -> Slot {
         Slot(id: slotIDs[kind] ?? UUID(), kind: kind, rect: NormalizedRect(px: rect, in: size), style: style)
     }
@@ -157,7 +160,12 @@ enum SampleTemplates {
         let lastH : CGFloat = nameArea.height * 0.38
         let gap   : CGFloat = nameArea.height * 0.02
         let top   : CGFloat = nameArea.midY - (firstH + gap + lastH) / 2
-        slots.append(slot(.firstName, CGRect(x: nameArea.minX, y: top, width: nameArea.width, height: firstH), in: size))
+        // Both names size their text from the height of their frame. The first name frame is lower, so its text
+        // gets the inverse factor: the same percentage then gives the same size. By default it is shown at
+        // `firstNameRatio` of the last name (see EditorProject.variant), as before.
+        var firstStyle: SlotStyle = SlotStyle()
+        firstStyle.fontScale = firstStyle.fontScale / SampleTemplates.firstNameRatio
+        slots.append(slot(.firstName, CGRect(x: nameArea.minX, y: top, width: nameArea.width, height: firstH), in: size, style: firstStyle))
         slots.append(slot(.lastName, CGRect(x: nameArea.minX, y: top + firstH + gap, width: nameArea.width, height: lastH), in: size))
 
         guard n > 0 else { return slots }

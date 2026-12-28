@@ -132,7 +132,8 @@ struct ControlsPanel: View {
         return sizes[min(max(panelSize, 0), 2)]
     }
 
-    /// The grip above the panel: drag up or down, or tap, to make the panel taller or smaller.
+    /// The grip above the panel: drag up or down to make the panel taller or smaller (a tap does nothing:
+    /// quick taps on the arrow buttons above it used to hit it by accident).
     var handle: some View {
         Capsule()
             .fill(Color.secondary.opacity(0.5))
@@ -140,7 +141,6 @@ struct ControlsPanel: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .contentShape(Rectangle())
-            .onTapGesture { panelSize = (panelSize + 1) % 3 }
             .gesture(DragGesture(minimumDistance: 12).onEnded { (value: DragGesture.Value) in
                 if value.translation.height < -20 { panelSize = min(2, panelSize + 1) }
                 else if value.translation.height > 20 { panelSize = max(0, panelSize - 1) }
@@ -332,6 +332,7 @@ struct ControlsPanel: View {
     func partControls<Extra: View>(key: String, fallback: Double, range: ClosedRange<Double>,
                                           sizeBinding: Binding<Double>? = nil,
                                           rotatable: Bool = false,
+                                          reset: Double = 1.0,
                                           @ViewBuilder extra: () -> Extra) -> some View {
         let inner: Extra = extra()
         let size: Binding<Double> = sizeBinding ?? Binding<Double>(
@@ -384,7 +385,7 @@ struct ControlsPanel: View {
                 project.setPartLook(style, key: key)
             })
         return VStack(alignment: .leading, spacing: 10) {
-                sizeSlider("Size", value: size, range: range)
+                sizeSlider("Size", value: size, range: range, reset: reset)
                 if rotatable {
                     Picker("Rotation", selection: turns) {
                         Text("0°").tag(0)

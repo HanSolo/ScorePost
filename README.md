@@ -235,3 +235,15 @@ the app and stay with their owners.
 - **Shared controls (`Kit.swift`):** `ParamSlider` (reset button, double tap resets), `InfoNote` (info popover instead of caption text), `KitSection` (collapsible, remembered), `KitRow`.
 - **Quick actions:** `swapTeams()`, `continueAsFinal()`, big score buttons.
 - Written blind like everything else: never compiled. Expect compiler fixes; use Product > Clean Build Folder.
+
+## Several items, typed slider values
+
+- **No tap on the panel grip:** the grip above the panel only resizes the panel by dragging; a tap does nothing (quick taps on the arrow buttons hit it by accident). The double tap on the preview (reset of the photo or of the selected items' positions) and the double tap reset on sliders stay.
+- **Typed slider values:** every `ParamSlider` has an editable percent field (number pad, whole percent, kept inside the slider range). A check mark ends the input. Double tap reset works on the label and the slider, not on the field.
+- **Select several:** in the bar under the preview the list button switches multi-select mode on; tapping chips or items in the preview then adds or removes them. `EditorProject.multiSelection` plus `selectedTarget`; `selectionSet` adds the groups and keeps only items of the current layout.
+- **Move together:** a drag or the arrow buttons move the whole selection (`moveSelection`): the dragged item snaps to guides (the others are ignored as snap targets via `snapIgnore`), the rest follow by the same distance.
+- **Align and distribute:** Elements tab. Align left, center, right, top, middle, bottom to the outer box of the selection; distribute horizontally or vertically (three or more items) with equal gaps, first and last stay.
+- **Groups:** `groupsByKind` (per kind of post, per league, `ItemGroupStore`). Tapping any member selects the whole group; the Elements tab shows Ungroup. Game Day groups are per kind, not per home team.
+- Not compiled; Product > Clean Build Folder.
+
+- **Player names:** first and last name now give the same text size at the same percentage. Both size their text from the height of their frame, and the first name's frame is lower, so its text gets the inverse factor (`SampleTemplates.firstNameRatio`, 0.20 / 0.38). The default is unchanged: without an own value the first name is shown at that ratio (the slider shows about 53 %, reset goes back to it). A stored first-name size from before is now about 1.9 times bigger.

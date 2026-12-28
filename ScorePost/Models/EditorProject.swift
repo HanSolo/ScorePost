@@ -86,10 +86,27 @@ final class EditorProject {
     }
 
     /// true: dragging in the preview moves the texts; false: it pans the photo.
-    var movingTexts = false { didSet { if !movingTexts { selectedTarget = nil } } }
+    var movingTexts = false { didSet { if !movingTexts { selectedTarget = nil; multiSelectMode = false } } }
 
     /// Layout tool: the item that is selected and moves when the user drags (anywhere) or uses the arrows.
-    var selectedTarget: MoveTarget?
+    var selectedTarget: MoveTarget? {
+        // Anything that sets the selection directly (chips, tap, the x button) drops the extra selection;
+        // `toggleSelection` keeps it.
+        didSet { if !keepMultiSelection { multiSelection = [] } }
+    }
+
+    /// More items selected together with `selectedTarget` (align, distribute, group, move together).
+    var multiSelection: Set<MoveTarget> = []
+    /// true: tapping an item in the preview or a chip adds it to or removes it from the selection.
+    var multiSelectMode = false
+    @ObservationIgnored var keepMultiSelection = false
+    /// While several items move together, the others are not used as snap targets for the dragged one.
+    @ObservationIgnored var snapIgnore: Set<MoveTarget> = []
+
+    /// Groups of items that are selected and moved together, per kind of post.
+    var groupsByKind: [String: [[MoveTarget]]] = ItemGroupStore.load() {
+        didSet { ItemGroupStore.save(groupsByKind) }
+    }
 
     /// Guide lines shown while a dragged item sits exactly in the middle of the canvas.
     struct SnapGuide: Equatable {
@@ -152,6 +169,7 @@ final class EditorProject {
         textOffsets   = TextLayoutStore.load()
         gameDaySetups = GameDaySetupStore.load()
         savedLooks    = SavedLookStore.load()
+        groupsByKind  = ItemGroupStore.load()
         applyingHistory = false
         burstStart    = nil
         undoStack     = []
@@ -295,7 +313,8 @@ final class EditorProject {
                     } else if kind.isStatLabel {
                         factor = part("label").scale ?? ts.labelScale ?? 1.0
                     } else if kind == .firstName || kind == .lastName {
-                        factor = part(kind == .firstName ? "first" : "last").scale ?? ts.nameScale ?? 1.0
+                        let shared: Double = (ts.nameScale ?? 1.0) * (kind == .firstName ? SampleTemplates.firstNameRatio : 1.0)
+                        factor = part(kind == .firstName ? "first" : "last").scale ?? shared
                     } else if kind == .number {
                         factor = part("number").scale ?? 1.0
                     } else {
@@ -1028,15 +1047,18 @@ final class EditorProject {
     /// Moves the selected item by whole steps (a grid cell, or half a percent without grid). No snapping,
     /// so a step can never get stuck on a guide.
     func nudge(dx: Int, dy: Int) {
-        guard let target = selectedItem?.target,
-              let slots = baseVariant?.slots, let r = unionRect(of: target, in: slots) else { return }
+        let targets: Set<MoveTarget> = selectionSet
+        guard !targets.isEmpty, let slots = baseVariant?.slots else { return }
         let step: Double  = gridOn ? gridStep : 0.005
         let stepY: Double = step * Double(format.size.width / format.size.height)
-        var o: SlotOffset = offset(for: target)
-        o.dx += Double(dx) * step
-        o.dy += Double(dy) * stepY
-        o = clamped(o, rect: r, target: target)
-        store(o, for: target)
+        for target in targets {
+            guard let r = unionRect(of: target, in: slots) else { continue }
+            var o: SlotOffset = offset(for: target)
+            o.dx += Double(dx) * step
+            o.dy += Double(dy) * stepY
+            o = clamped(o, rect: r, target: target)
+            store(o, for: target)
+        }
         commitOffsets()
     }
 
@@ -1089,7 +1111,7 @@ final class EditorProject {
 
         // Line up with the other items (centers; edges too if both are logos): snap and show a line
         let moved  = r.offsetBy(dx: o.dx, dy: o.dy)
-        let others = movableItems.filter { $0.target != target }
+        let others = movableItems.filter { $0.target != target && !snapIgnore.contains($0.target) }
         if !guide.vertical, let hit = alignment(of: moved, target: target, among: others, axis: .x) {
             o.dx += hit.delta
             guide.linesX = [hit.line]
@@ -1215,7 +1237,7 @@ final class EditorProject {
     }
 
     /// Call when a drag ends.
-    func endMove() { snapGuide = SnapGuide() }
+    func endMove() { snapGuide = SnapGuide(); snapIgnore = [] }
 
     func commitOffsets() {
         if template.kind == .gameDay {
@@ -1568,5 +1590,205 @@ extension EditorProject {
             SessionPhotoStore.shared.save(image: state.image, transform: state.transform, kind: .final)
         }
         select(template: target)
+    }
+}
+
+
+
+// MARK: - Several items: select, move together, align, distribute, group
+
+enum ItemGroupStore {
+    private static var key: String { LeagueScope.key("ScorePost.itemGroups") }
+
+    static func load() -> [String: [[MoveTarget]]] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let result = try? JSONDecoder().decode([String: [[MoveTarget]]].self, from: data) else { return [:] }
+        return result
+    }
+
+    static func save(_ groups: [String: [[MoveTarget]]]) {
+        if let data = try? JSONEncoder().encode(groups) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+
+enum AlignEdge {
+    case left, centerX, right, top, centerY, bottom
+}
+
+
+extension EditorProject {
+
+    /// The groups of the current kind of post.
+    var groups: [[MoveTarget]] { groupsByKind[template.kind.rawValue] ?? [] }
+
+    /// The item itself, or all items of its group.
+    func groupMembers(of target: MoveTarget) -> Set<MoveTarget> {
+        for members in groups where members.contains(target) { return Set(members) }
+        return [target]
+    }
+
+    /// Everything that is selected: the tapped item, the extra selection and the groups they belong to
+    /// (only what exists in the current layout).
+    var selectionSet: Set<MoveTarget> {
+        var chosen: Set<MoveTarget> = multiSelection
+        if let primary = selectedTarget { chosen.insert(primary) }
+        guard !chosen.isEmpty else { return [] }
+        var result: Set<MoveTarget> = []
+        for target in chosen { result.formUnion(groupMembers(of: target)) }
+        let existing: Set<MoveTarget> = Set(movableItems.map { (item: MoveItem) -> MoveTarget in item.target })
+        return result.intersection(existing)
+    }
+
+    /// The selection is exactly one group.
+    var selectionIsGroup: Bool {
+        let set: Set<MoveTarget> = selectionSet
+        return set.count > 1 && groups.contains { (members: [MoveTarget]) -> Bool in Set(members) == set }
+    }
+
+    /// Multi-select mode: adds the item (and its group) to the selection, or removes it again.
+    func toggleSelection(_ target: MoveTarget) {
+        let members: Set<MoveTarget> = groupMembers(of: target)
+        var explicit: Set<MoveTarget> = multiSelection
+        if let primary = selectedTarget { explicit.insert(primary) }
+        if !explicit.isDisjoint(with: members) {
+            explicit.subtract(members)
+        } else {
+            explicit.formUnion(members)
+        }
+        keepMultiSelection = true
+        if explicit.contains(target) {
+            selectedTarget = target
+        } else {
+            selectedTarget = explicit.sorted { (a: MoveTarget, b: MoveTarget) -> Bool in a.rawValue < b.rawValue }.first
+        }
+        multiSelection = selectedTarget == nil ? [] : explicit.subtracting([selectedTarget!])
+        keepMultiSelection = false
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// Moves all selected items by the same distance. The dragged one snaps to guides, the others follow it.
+    func moveSelection(primary: MoveTarget, bases: [MoveTarget: SlotOffset], dx: Double, dy: Double) {
+        guard let primaryBase = bases[primary] else { return }
+        snapIgnore = Set(bases.keys).subtracting([primary])
+        var o: SlotOffset = primaryBase
+        o.dx += dx
+        o.dy += dy
+        setOffset(o, for: primary)
+        guard bases.count > 1, let slots = baseVariant?.slots else { return }
+        let now: SlotOffset = offset(for: primary)
+        let moveX: Double = now.dx - primaryBase.dx
+        let moveY: Double = now.dy - primaryBase.dy
+        for (target, base) in bases where target != primary {
+            guard let r = unionRect(of: target, in: slots) else { continue }
+            var q: SlotOffset = base
+            q.dx += moveX
+            q.dy += moveY
+            store(clamped(q, rect: r, target: target), for: target)
+        }
+    }
+
+    /// Current frames (with their offsets) of the selected items.
+    private func selectedFrames() -> [(target: MoveTarget, rect: CGRect)] {
+        let set: Set<MoveTarget> = selectionSet
+        var result: [(target: MoveTarget, rect: CGRect)] = []
+        for item in movableItems where set.contains(item.target) {
+            result.append((target: item.target, rect: CGRect(x: item.rect.x, y: item.rect.y, width: item.rect.width, height: item.rect.height)))
+        }
+        return result
+    }
+
+    private func shift(_ target: MoveTarget, dx: Double, dy: Double) {
+        guard let slots = baseVariant?.slots, let r = unionRect(of: target, in: slots) else { return }
+        var o: SlotOffset = offset(for: target)
+        o.dx += dx
+        o.dy += dy
+        store(clamped(o, rect: r, target: target), for: target)
+    }
+
+    /// Lines the selected items up with the outer edge or the middle of the selection.
+    func align(_ edge: AlignEdge) {
+        let frames: [(target: MoveTarget, rect: CGRect)] = selectedFrames()
+        guard frames.count > 1 else { return }
+        var box: CGRect = frames[0].rect
+        for frame in frames { box = box.union(frame.rect) }
+        for frame in frames {
+            var dx: Double = 0
+            var dy: Double = 0
+            switch edge {
+                case .left    : dx = box.minX - frame.rect.minX
+                case .centerX : dx = box.midX - frame.rect.midX
+                case .right   : dx = box.maxX - frame.rect.maxX
+                case .top     : dy = box.minY - frame.rect.minY
+                case .centerY : dy = box.midY - frame.rect.midY
+                case .bottom  : dy = box.maxY - frame.rect.maxY
+            }
+            shift(frame.target, dx: dx, dy: dy)
+        }
+        commitOffsets()
+    }
+
+    /// Equal gaps between three or more items; the first and the last one stay where they are.
+    func distribute(horizontally: Bool) {
+        var frames: [(target: MoveTarget, rect: CGRect)] = selectedFrames()
+        guard frames.count > 2 else { return }
+        frames.sort { (a: (target: MoveTarget, rect: CGRect), b: (target: MoveTarget, rect: CGRect)) -> Bool in
+            horizontally ? a.rect.midX < b.rect.midX : a.rect.midY < b.rect.midY
+        }
+        let first: CGRect = frames[0].rect
+        let last: CGRect  = frames[frames.count - 1].rect
+        var used: Double = 0
+        for frame in frames { used += Double(horizontally ? frame.rect.width : frame.rect.height) }
+        let span: Double = horizontally ? Double(last.maxX - first.minX) : Double(last.maxY - first.minY)
+        let gap: Double  = (span - used) / Double(frames.count - 1)
+        var cursor: Double = Double(horizontally ? first.minX : first.minY)
+        for frame in frames {
+            if horizontally {
+                shift(frame.target, dx: cursor - Double(frame.rect.minX), dy: 0)
+                cursor += Double(frame.rect.width) + gap
+            } else {
+                shift(frame.target, dx: 0, dy: cursor - Double(frame.rect.minY))
+                cursor += Double(frame.rect.height) + gap
+            }
+        }
+        commitOffsets()
+    }
+
+    /// The selected items become one group (an item belongs to one group only).
+    func groupSelection() {
+        let set: Set<MoveTarget> = selectionSet
+        guard set.count > 1 else { return }
+        let key: String = template.kind.rawValue
+        var list: [[MoveTarget]] = []
+        for members in groups {
+            let rest: [MoveTarget] = members.filter { (t: MoveTarget) -> Bool in !set.contains(t) }
+            if rest.count > 1 { list.append(rest) }
+        }
+        let sorted: [MoveTarget] = set.sorted { (a: MoveTarget, b: MoveTarget) -> Bool in a.rawValue < b.rawValue }
+        list.append(sorted)
+        groupsByKind[key] = list
+        keepMultiSelection = true
+        selectedTarget = sorted.first
+        multiSelection = []
+        keepMultiSelection = false
+        multiSelectMode = false
+    }
+
+    /// Dissolves the groups of the selected items.
+    func ungroupSelection() {
+        let set: Set<MoveTarget> = selectionSet
+        let key: String = template.kind.rawValue
+        let kept: [[MoveTarget]] = groups.filter { (members: [MoveTarget]) -> Bool in
+            Set(members).isDisjoint(with: set)
+        }
+        groupsByKind[key] = kept
+    }
+
+    /// Puts all selected items back to their default position.
+    func resetSelectedOffsets() {
+        let set: Set<MoveTarget> = selectionSet
+        for target in set { resetOffset(for: target) }
     }
 }

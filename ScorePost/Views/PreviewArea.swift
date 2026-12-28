@@ -15,6 +15,7 @@ struct PreviewArea: View {
 
     @State private var gestureBase: PhotoTransform?
     @State private var textDrag: (target: MoveTarget, base: SlotOffset)?
+    @State private var dragBases: [MoveTarget: SlotOffset] = [:]
 
     var body: some View {
         GeometryReader { geo in
@@ -26,11 +27,12 @@ struct PreviewArea: View {
                     .scaleEffect(scale, anchor: .topLeading)
 
                 if project.textEditing {
+                    let selection: Set<MoveTarget> = project.selectionSet
                     ForEach(project.movableItems) { item in
                         let r = item.rect.rect(in: size)
-                        // The selected item has a solid frame, the others are dashed and fainter
-                        let active: Bool = project.selectedTarget == item.target
-                        let anySelected: Bool = project.selectedItem != nil
+                        // The selected items have a solid frame, the others are dashed and fainter
+                        let active: Bool = selection.contains(item.target)
+                        let anySelected: Bool = !selection.isEmpty
                         RoundedRectangle(cornerRadius: 4)
                             .strokeBorder(Color.orange.opacity(active ? 1 : (anySelected ? 0.4 : 0.9)),
                                           style: active ? StrokeStyle(lineWidth: 2.5)
@@ -102,24 +104,9 @@ struct PreviewArea: View {
                     }
                 }
 
-                // Name of the selected item with a button to deselect it
+                // Name of the selected item (or the number of selected items) with a button to deselect
                 if project.textEditing, let item = project.selectedItem {
-                    let r: CGRect = item.rect.rect(in: size)
-                    let above: Bool = r.minY * scale >= 26
-                    Button { project.selectedTarget = nil } label: {
-                        HStack(spacing: 4) {
-                            Text(item.target.label)
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: max(0, r.minX * scale),
-                            y: above ? r.minY * scale - 26 : min(r.maxY * scale + 2, size.height * scale - 26))
+                    selectionPill(item: item, size: size, scale: scale)
                 }
 
                 if showSafeZone, let window = project.format.safeWindow {
@@ -147,8 +134,8 @@ struct PreviewArea: View {
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if project.textEditing {
-                    if let target = project.selectedItem?.target {
-                        project.resetOffset(for: target)
+                    if project.selectedItem != nil {
+                        project.resetSelectedOffsets()
                     } else {
                         project.resetOffsets()
                     }
@@ -165,6 +152,38 @@ struct PreviewArea: View {
             .gesture(photoGesture(previewScale: scale))
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
+    }
+
+    /// Frame around everything that is selected (several items, or a group).
+    private func selectionBox(first: EditorProject.MoveItem, size: CGSize) -> CGRect {
+        let selection: Set<MoveTarget> = project.selectionSet
+        var box: CGRect = first.rect.rect(in: size)
+        for entry in project.movableItems where selection.contains(entry.target) {
+            box = box.union(entry.rect.rect(in: size))
+        }
+        return box
+    }
+
+    /// The orange name tag above the selection; its x button deselects.
+    private func selectionPill(item: EditorProject.MoveItem, size: CGSize, scale: CGFloat) -> some View {
+        let count: Int = project.selectionSet.count
+        let box: CGRect = selectionBox(first: item, size: size)
+        let above: Bool = box.minY * scale >= 26
+        let title: String = count > 1 ? "\(count) selected" : item.target.label
+        let posY: CGFloat = above ? box.minY * scale - 26 : min(box.maxY * scale + 2, size.height * scale - 26)
+        return Button { project.selectedTarget = nil } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "xmark.circle.fill")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.orange, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .offset(x: max(0, box.minX * scale), y: posY)
     }
 
     /// Drag + pinch in one gesture, so both can change the transform without fighting each other.
@@ -206,6 +225,7 @@ struct PreviewArea: View {
                     project.commitOffsets()
                     project.endMove()
                     textDrag = nil
+                    dragBases = [:]
                 }
                 gestureBase = nil
                 project.commitTransform()
@@ -238,7 +258,15 @@ struct PreviewArea: View {
             candidates = items.filter { distance(point, to: $0.rect.rect(in: canvas)) <= reach }
             candidates.sort { distance(point, to: $0.rect.rect(in: canvas)) < distance(point, to: $1.rect.rect(in: canvas)) }
         }
-        guard !candidates.isEmpty else { project.selectedTarget = nil; return }
+        guard !candidates.isEmpty else {
+            // A tap on nothing deselects, except while several items are being picked
+            if !project.multiSelectMode { project.selectedTarget = nil }
+            return
+        }
+        if project.multiSelectMode {
+            project.toggleSelection(candidates[0].target)
+            return
+        }
         if let current = project.selectedTarget,
            let index = candidates.firstIndex(where: { $0.target == current }) {
             project.selectedTarget = candidates[(index + 1) % candidates.count].target
@@ -256,14 +284,18 @@ struct PreviewArea: View {
         if textDrag == nil {
             guard let target = project.selectedItem?.target else { return }
             textDrag = (target, project.offset(for: target))
+            // Everything that is selected (several items, or a group) moves together
+            var bases: [MoveTarget: SlotOffset] = [:]
+            for member in project.selectionSet { bases[member] = project.offset(for: member) }
+            if bases[target] == nil { bases[target] = project.offset(for: target) }
+            dragBases = bases
             project.beginMove(target)
         }
         guard let active = textDrag else { return }
 
-        var o = active.base
-        o.dx += Double(drag.translation.width  / s / canvas.width)
-        o.dy += Double(drag.translation.height / s / canvas.height)
-        project.setOffset(o, for: active.target)
+        let moveX: Double = Double(drag.translation.width  / s / canvas.width)
+        let moveY: Double = Double(drag.translation.height / s / canvas.height)
+        project.moveSelection(primary: active.target, bases: dragBases, dx: moveX, dy: moveY)
     }
 
     private func area(_ r: CGRect) -> CGFloat { r.width * r.height }

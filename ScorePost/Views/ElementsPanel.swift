@@ -15,7 +15,13 @@ extension ControlsPanel {
 
     var elementsPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let target = project.selectedTarget, project.selectedItem != nil {
+            if project.selectionSet.count > 1 {
+                selectionTools
+            }
+            if project.selectionSet.count > 1 && !project.multiSelection.isEmpty {
+                // Several items picked one by one: only the arrange tools (their texts are edited one at a time)
+                EmptyView()
+            } else if let target = project.selectedTarget, project.selectedItem != nil {
                 HStack {
                     Text(target.label).font(.title3.weight(.semibold))
                     Spacer()
@@ -28,6 +34,76 @@ extension ControlsPanel {
             }
             KitSection("Position", key: "elements.position", open: false) { positionSection }
         }
+    }
+
+    // MARK: Several items selected
+
+    /// Align, distribute, group and reset for the selected items (picked together or one group).
+    var selectionTools: some View {
+        let set: Set<MoveTarget> = project.selectionSet
+        let names: String = set.sorted { (a: MoveTarget, b: MoveTarget) -> Bool in a.rawValue < b.rawValue }
+            .map { (t: MoveTarget) -> String in t.label }
+            .joined(separator: ", ")
+        let isGroup: Bool = project.selectionIsGroup
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(isGroup ? "Group of \(set.count)" : "\(set.count) selected").font(.title3.weight(.semibold))
+                Spacer()
+                Button("Clear") { project.selectedTarget = nil }.font(.callout)
+            }
+            Text(names).font(.caption).foregroundStyle(.secondary)
+
+            Text("Align").font(.subheadline.weight(.semibold))
+            HStack(spacing: 8) {
+                alignButton("align.horizontal.left", "Align left", .left)
+                alignButton("align.horizontal.center", "Center horizontally", .centerX)
+                alignButton("align.horizontal.right", "Align right", .right)
+                alignButton("align.vertical.top", "Align top", .top)
+                alignButton("align.vertical.center", "Center vertically", .centerY)
+                alignButton("align.vertical.bottom", "Align bottom", .bottom)
+            }
+
+            Text("Distribute").font(.subheadline.weight(.semibold))
+            HStack(spacing: 8) {
+                Button { project.distribute(horizontally: true) } label: {
+                    Label("Horizontally", systemImage: "distribute.horizontal.center").frame(maxWidth: .infinity)
+                }
+                Button { project.distribute(horizontally: false) } label: {
+                    Label("Vertically", systemImage: "distribute.vertical.center").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(set.count < 3)
+
+            HStack(spacing: 8) {
+                if isGroup {
+                    Button { project.ungroupSelection() } label: {
+                        Label("Ungroup", systemImage: "rectangle.3.group").frame(maxWidth: .infinity)
+                    }
+                } else {
+                    Button { project.groupSelection() } label: {
+                        Label("Group", systemImage: "rectangle.3.group.fill").frame(maxWidth: .infinity)
+                    }
+                }
+                Button { project.resetSelectedOffsets() } label: {
+                    Label("Reset positions", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+
+            InfoNote(text: "Tap the list button next to the item names to pick several items, one after the other. Drag in the preview or use the arrows to move them together. A group is selected and moved as one: tap any item of it. Align uses the outer edges of the selection; distribute keeps the first and the last item and spaces the rest evenly.")
+            Divider()
+        }
+    }
+
+    func alignButton(_ symbol: String, _ label: String, _ edge: AlignEdge) -> some View {
+        Button { project.align(edge) } label: {
+            Image(systemName: symbol)
+                .font(.body)
+                .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel(label)
     }
 
     // MARK: Nothing selected: shared settings
@@ -302,7 +378,10 @@ extension ControlsPanel {
     // MARK: Player of the match
 
     func nameInspector(key: String) -> some View {
-        partControls(key: key, fallback: project.textSettings.nameScale ?? 1.0, range: 0.3...1.5) { EmptyView() }
+        // The first name is shown smaller by default; the same percentage on both gives the same size
+        let base: Double = project.textSettings.nameScale ?? 1.0
+        let fallback: Double = key == "first" ? base * SampleTemplates.firstNameRatio : base
+        return partControls(key: key, fallback: fallback, range: 0.3...1.5, reset: fallback) { EmptyView() }
     }
 
     var numberInspector: some View {
