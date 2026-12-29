@@ -163,6 +163,8 @@ struct TextStyleSettings: Codable, Equatable {
     var strokeHex  : String = "#000000"
     /// false: no outline on any text. true: texts that have an outline by default use `strokeHex`.
     var outline    : Bool   = true
+    /// Multiplies the width of the border of every text (1 = standard, nil = 1). Optional, so older settings still decode.
+    var borderWidth: Double?
     /// Multiplies the size of the title.
     var textScale  : Double = 1.0
     /// Multiplies the size of the scores (the digits can never get wider than their slot).
@@ -232,6 +234,8 @@ struct PartStyle: Codable, Equatable {
     /// Border (dark edge around filled letters): nil = shared setting, true = on, false = off; own color.
     var border   : Bool?
     var strokeHex: String?
+    /// Own border width as a multiple of the standard width. nil = the shared setting.
+    var borderWidth: Double?
     /// Rotation in quarter turns clockwise (1 = 90, 2 = 180, 3 = 270). nil = 0. Title and subtitle only.
     var turns    : Int?
 }

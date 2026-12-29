@@ -129,6 +129,9 @@ extension ControlsPanel {
                     .disabled(!project.textSettings.outline)
                 Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
             }
+            if project.textSettings.outline || project.textSettings.textOutlined == true {
+                sizeSlider("Border and line width", value: sharedBorderWidth, range: 0.2...2.0, reset: 1.0)
+            }
             KitRow("Font") {
                 fontMenu(label: fontLabel(project.fontName, same: nil)) {
                     Picker("Font", selection: $project.fontName) {
@@ -323,6 +326,10 @@ extension ControlsPanel {
                         .disabled(!project.textSettings.outline)
                     Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
                 }
+            }
+            if !boxOn, project.textSettings.outline || project.textSettings.homeScoreOutlined == true
+                || project.textSettings.awayScoreOutlined == true {
+                sizeSlider("Border and line width", value: sharedBorderWidth, range: 0.2...2.0, reset: 1.0)
             }
             InfoNote(text: "Both scores always have the same size: the size at which the longer score fits. Size, font, box, border, gradient strength and glow settings are shared; the colors, filled/outlined, gradient and glow switches are for each score.")
         }

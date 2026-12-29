@@ -392,6 +392,13 @@ struct ControlsPanel: View {
                 style.strokeHex = value.hexString
                 project.setPartLook(style, key: key)
             })
+        let borderWidth: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).borderWidth ?? project.textSettings.borderWidth ?? 1.0 },
+            set: { (value: Double) in
+                var style: PartStyle = project.partLook(key)
+                style.borderWidth = abs(value - (project.textSettings.borderWidth ?? 1.0)) < 0.005 ? nil : value
+                project.setPartLook(style, key: key)
+            })
         let turns: Binding<Int> = Binding<Int>(
             get: { ((project.partLook(key).turns ?? 0) % 4 + 4) % 4 },
             set: { (value: Int) in
@@ -445,6 +452,10 @@ struct ControlsPanel: View {
                             .disabled(!borderOn.wrappedValue)
                         Toggle("Border", isOn: borderOn).labelsHidden()
                     }
+                }
+                if outlined.wrappedValue || borderOn.wrappedValue {
+                    sizeSlider(outlined.wrappedValue ? "Line width" : "Border width", value: borderWidth,
+                               range: 0.2...2.0, reset: project.textSettings.borderWidth ?? 1.0)
                 }
                 HStack(spacing: 8) {
                     Text("Font")
@@ -559,6 +570,16 @@ struct ControlsPanel: View {
     func colorBinding(_ keyPath: WritableKeyPath<TextStyleSettings, String>) -> Binding<Color> {
         Binding(get: { Color(hex: project.textSettings[keyPath: keyPath]) },
                 set: { project.textSettings[keyPath: keyPath] = $0.hexString })
+    }
+
+    /// Width of the border of all texts, as a multiple of the standard width (stored as nil while it is 1).
+    var sharedBorderWidth: Binding<Double> {
+        Binding<Double>(get: { project.textSettings.borderWidth ?? 1.0 },
+                        set: { (value: Double) in
+                            var settings: TextStyleSettings = project.textSettings
+                            settings.borderWidth = abs(value - 1.0) < 0.005 ? nil : value
+                            project.textSettings = settings
+                        })
     }
 
     /// An on/off switch stored as an optional flag in the text style (nil = off).

@@ -401,6 +401,10 @@ final class EditorProject {
                     style.strokeHex = ownStroke
                 }
             }
+            // Width of the border (or of the line of outlined text): own multiple, else the shared one
+            if kind != .separator, style.strokeHex != nil || style.hollow == true {
+                style.strokeWidth *= own.borderWidth ?? ts.borderWidth ?? 1.0
+            }
             if kind == .address {
                 // A long address that would shrink a lot goes on two centered rows; the frame grows upwards
                 let canvas: CGSize = format.size
@@ -510,7 +514,7 @@ final class EditorProject {
         guard template.kind == .gameDay else { return part(key) }
         let item: ItemStyle = itemStyle(key)
         return PartStyle(fontName: item.fontName, scale: item.scale, outlined: item.outlined, fillHex: item.fillHex,
-                         border: item.border, strokeHex: item.strokeHex, turns: item.turns)
+                         border: item.border, strokeHex: item.strokeHex, borderWidth: item.borderWidth, turns: item.turns)
     }
 
     func setPartLook(_ look: PartStyle, key: String) {
@@ -522,6 +526,7 @@ final class EditorProject {
         item.fillHex   = look.fillHex
         item.border    = look.border
         item.strokeHex = look.strokeHex
+        item.borderWidth = look.borderWidth
         item.turns     = look.turns
         setItemStyle(item, key: key)
     }

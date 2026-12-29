@@ -13,7 +13,7 @@ import CoreImage.CIFilterBuiltins
 
 
 nonisolated enum PhotoDenoise {
-    /// CIContext is thread-safe; `nonisolated(unsafe)` lets the background task use it.
+    /// CIContext is thread-safe (and Sendable), so the background task can use it.
     private static let context: CIContext = CIContext(options: [.cacheIntermediates: false])
 
     /// The photo with noise reduced. `strength` 0...1. nil if nothing is to be done or Core Image failed.

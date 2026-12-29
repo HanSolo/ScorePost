@@ -309,17 +309,6 @@ private struct SlotView: View {
                                       hollow: slot.style.hollow == true,
                                       item: item, size: r.size))
         }
-        if slot.style.hollow == true {
-            // Outline only. Scores keep their shared size; other texts shrink to fit the width.
-            let name: String = project.fontName(for: slot.kind)
-            var size: CGFloat = fontSize
-            if !isScore {
-                let width: CGFloat = ScoreFontFitter.textWidth(text: string, fontName: name, size: fontSize)
-                if width > r.width, width > 0 { size = fontSize * r.width / width }
-            }
-            return AnyView(HollowText(text: string, fontName: name, fontSize: size,
-                                      color: Color(hex: slot.style.fillHex), size: r.size))
-        }
         return AnyView(OutlinedText(text        : string,
                             fontName    : project.fontName(for: slot.kind),
                             fontSize    : fontSize,
@@ -328,6 +317,7 @@ private struct SlotView: View {
                             strokeWidth : fontSize * slot.style.strokeWidth,
                             size        : r.size,
                             shrinkToFit : !isScore,
-                            gradientAmount: isScore ? slot.style.gradientAmount : nil))
+                            gradientAmount: isScore ? slot.style.gradientAmount : nil,
+                            hollow      : slot.style.hollow == true))
     }
 }

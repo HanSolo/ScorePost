@@ -171,13 +171,8 @@ struct StyledText: View {
 
     @ViewBuilder
     private func pieceView(_ piece: Piece, width: CGFloat, fontSize fs: CGFloat, tracking: CGFloat, height: CGFloat) -> some View {
-        if piece.hollow {
-            HollowText(text: piece.text, fontName: fontName, fontSize: fs, color: piece.color,
-                       size: CGSize(width: width, height: height), tracking: tracking * fs)
-        } else {
-            OutlinedText(text: piece.text, fontName: fontName, fontSize: fs, fill: piece.color, stroke: stroke,
-                         strokeWidth: fs * strokeFraction, size: CGSize(width: width, height: height),
-                         shrinkToFit: false, tracking: tracking * fs)
-        }
+        OutlinedText(text: piece.text, fontName: fontName, fontSize: fs, fill: piece.color, stroke: stroke,
+                     strokeWidth: fs * strokeFraction, size: CGSize(width: width, height: height),
+                     shrinkToFit: false, tracking: tracking * fs, hollow: piece.hollow)
     }
 }
