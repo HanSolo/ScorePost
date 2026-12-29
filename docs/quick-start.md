@@ -14,6 +14,6 @@ You need a photo, two teams and a score. Switch to **Quick** at the top if it is
 5. **Enter the score.** Tap a score, type the number (the old number is replaced) or use the plus and minus buttons.
 6. **Save.** Tap **Save**. The image appears in your photo library as PNG, or as JPEG if you switched that on in the settings.
 
-[Screenshot: Photo tab and Match tab in Quick mode]
+<img src="assets/quick-photo.jpg" alt="Photo tab in Quick mode" width="260"> <img src="assets/quick-match.jpg" alt="Match tab in Quick mode" width="260">
 
 For the final score you do not start from scratch: **Continue as Final** takes the halftime post (teams, photo, look) and makes the final post from it.

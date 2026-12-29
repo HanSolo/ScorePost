@@ -27,4 +27,4 @@ The Style tab offers **Looks** with starter looks for Game Day.
 
 Player of the match: title, first and last name, jersey number and up to six statistics (for example PTS, REB, AST) with value above and label below. You edit the names, the number, the statistics and their labels in the **Match** tab. The big jersey number can stand behind the names and can be made very large and transparent.
 
-[Screenshot: one finished post of each type]
+<img src="assets/post-halftime.jpg" alt="Halftime post" width="200"> <img src="assets/post-final.jpg" alt="Final post" width="200"> <img src="assets/post-gameday.jpg" alt="Game Day post" width="200"> <img src="assets/post-player.jpg" alt="Player of the match post" width="200">

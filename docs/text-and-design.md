@@ -46,4 +46,4 @@ In the settings (gear), **Show safe zone** dims the area outside the 3:4 window 
 
 In the Style tab under **Overlay and format**: 4:5, 3:4, 1:1, 1.91:1, 16:9 (for X) and 9:16.
 
-[Screenshot: the Elements tab with an element selected]
+<img src="assets/elements-tab.jpg" alt="Elements tab with the vs element selected" width="260">

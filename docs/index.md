@@ -22,7 +22,7 @@ ScorePost has no account, no ads and no tracking. Your photos and logos stay on 
 
 ## The screen at a glance
 
-[Screenshot: the editor with the preview, the tabs and the top bar]
+<img src="assets/editor-design.jpg" alt="The editor in Design mode: league switcher, Quick/Design switch, post types, preview, panel, tabs, Create/Library" width="260">
 
 - **Create** and **Library** are the two main tabs at the bottom. Create is the editor. Library holds your teams, logos, overlays, sponsors and fonts, and the About page.
 - The **Quick / Design** switch at the top chooses how much you see. Quick shows only the Photo and Match tabs, which is all you need on game day. Design adds the Style and Elements tabs.
@@ -32,4 +32,3 @@ ScorePost has no account, no ads and no tracking. Your photos and logos stay on 
 - **Undo**, **Redo** and **Hold to compare** (shows the original photo while you touch it) sit above the tabs.
 
 The grip above the tab panel makes the panel taller or smaller when you drag it. Every slider has a number field: tap the number to type an exact value. A double tap on a slider sets it back to its start value.
-
