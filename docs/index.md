@@ -32,3 +32,4 @@ ScorePost has no account, no ads and no tracking. Your photos and logos stay on 
 - **Undo**, **Redo** and **Hold to compare** (shows the original photo while you touch it) sit above the tabs.
 
 The grip above the tab panel makes the panel taller or smaller when you drag it. Every slider has a number field: tap the number to type an exact value. A double tap on a slider sets it back to its start value.
+
