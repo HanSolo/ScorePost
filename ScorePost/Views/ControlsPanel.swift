@@ -256,7 +256,7 @@ struct ControlsPanel: View {
                     Text("ISO \(iso): this photo may be noisy. Noise reduction can help.")
                         .font(.caption)
                     Spacer(minLength: 4)
-                    Button("Apply") { project.photoDenoise = 0.4 }
+                    Button("Apply") { project.photoDenoise = 0.3 }
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.bordered)
                 }

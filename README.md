@@ -273,3 +273,7 @@ the app and stay with their owners.
 
 - **Overlay change keeps moved texts (all post kinds except Game Day):** `selectMask` stores the position of every moved item relative to the content box of the old layout and rebuilds the offsets for the new layout (other format, arrangement or box). Positions that already exist in the new layout are kept. Without an overlay the format returns to 1080x1350 when an overlay is removed.
 - **Player first/last name keep their ratio:** both names were shrunk to the frame width on their own, so with another frame only the longer name shrank. `CanvasView.playerNameShrink` applies the stronger shrink to both.
+
+- **Noise reduction fix (blend mode):** the color step used `CIFilter.luminosityBlendMode`, which takes hue/saturation from the *background* and brightness from the *input*. With the blurred copy as input it blurred the brightness and kept the noisy colors (soft image, red fringes at 50 %). It now uses `colorBlendMode` (hue/saturation from the blurred copy, brightness from the original). Checked with a Python simulation on a real photo: the brightness is bit-identical to the original afterwards. The Core Image brightness-noise step is unchanged and was not simulated.
+
+- **Noise reduction range:** the slider's 100 % now equals the former 60 % (tested on a 12800 ISO photo: above that faces, hair and jersey print look smoothed). The ISO hint ("Apply") sets 30 %. Values saved earlier keep their number but act weaker.
