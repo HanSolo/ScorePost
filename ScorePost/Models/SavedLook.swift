@@ -33,6 +33,7 @@ enum SavedLookStore {
     }
 
     static func save(_ list: [SavedLook]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(list) {
             UserDefaults.standard.set(data, forKey: key)
         }

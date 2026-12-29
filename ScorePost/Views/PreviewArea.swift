@@ -16,6 +16,11 @@ struct PreviewArea: View {
     @State private var gestureBase: PhotoTransform?
     @State private var textDrag: (target: MoveTarget, base: SlotOffset)?
     @State private var dragBases: [MoveTarget: SlotOffset] = [:]
+    /// true from the first change of a drag until it is finished (also when the system cancels it).
+    @State private var gestureLive: Bool = false
+    /// Switches back to false by itself when the gesture ends or is cancelled, even if `onEnded` is never called
+    /// (with a mouse on the Mac a drag can end without it, and the old target stayed in use).
+    @GestureState private var gestureTouching: Bool = false
     @State private var showMoveHint: Bool = false
     /// How many times the move hint was shown (it only appears for the first few photos).
     @AppStorage("ScorePost.moveHintCount") private var moveHintCount: Int = 0
@@ -160,6 +165,9 @@ struct PreviewArea: View {
             }
             .gesture(photoGesture(previewScale: scale))
             .onChange(of: project.photoLoadCount) { _, _ in showHintForNewPhoto() }
+            .onChange(of: gestureTouching) { _, touching in
+                if !touching { finishGesture() }
+            }
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
     }
@@ -200,7 +208,9 @@ struct PreviewArea: View {
     private func photoGesture(previewScale s: CGFloat) -> some Gesture {
         DragGesture()
             .simultaneously(with: MagnifyGesture())
+            .updating($gestureTouching) { _, state, _ in state = true }
             .onChanged { value in
+                gestureLive = true
                 // Style and Elements tabs: a drag moves items. Photo and Match tabs: it moves the photo
                 if project.textEditing {
                     dragText(value.first, previewScale: s)
@@ -247,17 +257,22 @@ struct PreviewArea: View {
                 t.center          = CGPoint(x: cx, y: cy)
                 project.transform = t.clamped(photoSize: photo.size, canvas: canvas)
             }
-            .onEnded { _ in
-                if textDrag != nil {
-                    project.commitOffsets()
-                    project.endMove()
-                    textDrag = nil
-                    dragBases = [:]
-                }
-                gestureBase = nil
-                if project.snapGuide != EditorProject.SnapGuide() { project.snapGuide = EditorProject.SnapGuide() }
-                project.commitTransform()
-            }
+            .onEnded { _ in finishGesture() }
+    }
+
+    /// Ends a drag: stores the new positions or the photo transform. Safe to call twice.
+    private func finishGesture() {
+        guard gestureLive || textDrag != nil || gestureBase != nil else { return }
+        if textDrag != nil {
+            project.commitOffsets()
+            project.endMove()
+            textDrag = nil
+            dragBases = [:]
+        }
+        gestureBase = nil
+        gestureLive = false
+        if project.snapGuide != EditorProject.SnapGuide() { project.snapGuide = EditorProject.SnapGuide() }
+        project.commitTransform()
     }
 
     /// The four-arrow symbol shown for a moment after a photo was loaded.
@@ -334,6 +349,14 @@ struct PreviewArea: View {
     private func dragText(_ drag: DragGesture.Value?, previewScale s: CGFloat) {
         guard let drag else { return }
         let canvas = project.format.size
+
+        // Another item was selected since this drag began (or the last drag was never closed): start again
+        if let active = textDrag, active.target != project.selectedItem?.target {
+            project.commitOffsets()
+            project.endMove()
+            textDrag = nil
+            dragBases = [:]
+        }
 
         if textDrag == nil {
             guard let target = project.selectedItem?.target else { return }

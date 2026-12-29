@@ -62,6 +62,7 @@ enum PlayerStore {
     }
 
     static func save(_ info: PlayerInfo) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(info) {
             UserDefaults.standard.set(data, forKey: key)
         }

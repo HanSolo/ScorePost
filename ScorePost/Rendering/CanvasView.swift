@@ -33,10 +33,11 @@ struct CanvasView: View {
                 let nameFontSize  = sharedNameFontSize(for: variant, canvas: size)
                 let statValueSize = sharedStatFontSize(for: variant, canvas: size, values: true)
                 let statLabelSize = sharedStatFontSize(for: variant, canvas: size, values: false)
+                let nameShrink    = playerNameShrink(for: variant, canvas: size)
                 ForEach(variant.slots) { slot in
                     SlotView(slot: slot, project: project, canvas: size, scoreFontSize: scoreFontSize,
                              scoreBoxSize: scoreBoxSize, nameFontSize: nameFontSize,
-                             statValueSize: statValueSize, statLabelSize: statLabelSize)
+                             statValueSize: statValueSize, statLabelSize: statLabelSize, nameShrink: nameShrink)
                 }
             }
         }
@@ -62,6 +63,26 @@ struct CanvasView: View {
             }
         }
         return best
+    }
+
+    /// First and last name of the player post are each shrunk to the width of their frame. Left alone, the longer
+    /// name would shrink and the shorter one would not, so the ratio between them changed with the frame
+    /// (e.g. with another overlay). Here the stronger shrink is applied to both, so the ratio stays as set.
+    private func playerNameShrink(for variant: TemplateVariant, canvas: CGSize) -> CGFloat {
+        var shrink: CGFloat = 1
+        for slot in variant.slots where slot.kind == .firstName || slot.kind == .lastName {
+            let raw: String = project.player.text(for: slot.kind)
+            guard !raw.isEmpty else { continue }
+            let string: String = slot.style.item?.uppercase == true ? raw.uppercased() : raw
+            let r: CGRect = slot.rect.rect(in: canvas)
+            let nominal: CGFloat = r.height * CGFloat(slot.style.fontScale)
+            guard nominal > 0 else { continue }
+            let fitted: CGFloat = ScoreFontFitter.fittingSize(text: string, fontName: project.fontName(for: slot.kind),
+                                                              maxSize: nominal, width: r.width,
+                                                              strokeFraction: slot.style.strokeWidth)
+            shrink = min(shrink, fitted / nominal)
+        }
+        return max(shrink, 0.05)
     }
 
     /// One font size for all statistic values (or all labels) of the player post: the size at which the
@@ -190,6 +211,8 @@ private struct SlotView: View {
     /// Shared sizes of the statistic values and labels (player post).
     var statValueSize : CGFloat? = nil
     var statLabelSize : CGFloat? = nil
+    /// Shrink factor shared by first and last name (player post), so both keep their size ratio (1 = no shrink).
+    var nameShrink    : CGFloat = 1
 
     var body: some View {
         let r = slot.rect.rect(in: canvas)
@@ -301,6 +324,7 @@ private struct SlotView: View {
         if (slot.kind == .homeName || slot.kind == .awayName), let shared = nameFontSize { fontSize = shared }
         if slot.kind.isStatValue, let shared = statValueSize { fontSize = shared }
         if slot.kind.isStatLabel, let shared = statLabelSize { fontSize = shared }
+        if (slot.kind == .firstName || slot.kind == .lastName) && nameShrink < 1 { fontSize *= nameShrink }
         if let item, item.needsStyledRendering, !isScore {
             return AnyView(StyledText(text: string, fontName: project.fontName(for: slot.kind), fontSize: fontSize,
                                       fill: Color(hex: slot.style.fillHex),

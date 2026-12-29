@@ -1315,9 +1315,65 @@ final class EditorProject {
     }
 
     func selectMask(_ choice: MaskChoice) {
+        // An overlay brings its own format, arrangement and box: the moved texts follow it
+        let before: CarryState? = template.kind == .gameDay ? nil : captureCarryState()
+        let hadOverlay: Bool = customMask != nil
         maskChoice = choice
         applyMaskFormat()
+        // Without an overlay the default frame is 1080x1350 again (the overlay's format only applied to the overlay)
+        if hadOverlay && customMask == nil && template.variant(for: .portrait4x5) != nil { format = .portrait4x5 }
         clampTransform()
+        if let before { carryOffsets(from: before) }
+    }
+
+    /// Where the moved items of the current layout are (center, canvas coordinates) and the box they span.
+    private struct CarryState {
+        var centers : [MoveTarget: CGPoint]
+        var content : CGRect
+    }
+
+    private func captureCarryState() -> CarryState? {
+        guard let slots = baseVariant?.slots else { return nil }
+        var centers: [MoveTarget: CGPoint] = [:]
+        var content: CGRect?
+        var moved: Bool = false
+        for target in MoveTarget.allCases {
+            guard let r = unionRect(of: target, in: slots) else { continue }
+            content = content.map { $0.union(r) } ?? r
+            let o: SlotOffset = clamped(offset(for: target), rect: r, target: target)
+            if o.dx != 0 || o.dy != 0 { moved = true }
+            centers[target] = CGPoint(x: r.midX + o.dx, y: r.midY + o.dy)
+        }
+        guard moved, let box = content, box.width > 0, box.height > 0 else { return nil }
+        return CarryState(centers: centers, content: box)
+    }
+
+    /// Keeps the relative position of every moved item inside the content box when the layout changes (another
+    /// overlay: other format, arrangement or box). Items that already have a position in the new layout keep it.
+    private func carryOffsets(from old: CarryState) {
+        guard let slots = baseVariant?.slots else { return }
+        var rects: [MoveTarget: CGRect] = [:]
+        var content: CGRect?
+        for target in MoveTarget.allCases {
+            guard let r = unionRect(of: target, in: slots) else { continue }
+            rects[target] = r
+            content = content.map { $0.union(r) } ?? r
+        }
+        guard let box = content, box.width > 0, box.height > 0 else { return }
+        for (target, r) in rects {
+            guard let center = old.centers[target] else { continue }
+            let key: String = "\(template.kind.rawValue)|\(offsetKey(target))"
+            if textOffsets[key] != nil { continue }
+            let relX: Double = Double((center.x - old.content.minX) / old.content.width)
+            let relY: Double = Double((center.y - old.content.minY) / old.content.height)
+            let wantX: Double = Double(box.minX) + relX * Double(box.width)
+            let wantY: Double = Double(box.minY) + relY * Double(box.height)
+            var o: SlotOffset = SlotOffset(dx: wantX - Double(r.midX), dy: wantY - Double(r.midY))
+            o = clamped(o, rect: r, target: target)
+            if abs(o.dx) < 0.0005 && abs(o.dy) < 0.0005 { continue }
+            textOffsets[key] = o
+        }
+        commitOffsets()
     }
 
     /// Re-reads the overlays from the library (renamed, box changed, deleted ...).
@@ -1480,7 +1536,7 @@ final class EditorProject {
     func selectHomeTeam(_ team: TeamRef?) {
         let previous = homeTeam
         homeTeam = team
-        UserDefaults.standard.set(team?.id.uuidString, forKey: Self.homeTeamKey)
+        if !LeagueScope.storageFrozen { UserDefaults.standard.set(team?.id.uuidString, forKey: Self.homeTeamKey) }
         guard let team else { return }
 
         // Layout and address of the game day post follow the team, like its photo
@@ -1512,7 +1568,7 @@ final class EditorProject {
 
     func selectAwayTeam(_ team: TeamRef?) {
         awayTeam = team
-        UserDefaults.standard.set(team?.id.uuidString, forKey: Self.awayTeamKey)
+        if !LeagueScope.storageFrozen { UserDefaults.standard.set(team?.id.uuidString, forKey: Self.awayTeamKey) }
     }
 
     /// Puts back the teams of the last session (call when the app starts and when the team list loads).
@@ -1740,6 +1796,7 @@ enum ItemGroupStore {
     }
 
     static func save(_ groups: [String: [[MoveTarget]]]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(groups) {
             UserDefaults.standard.set(data, forKey: key)
         }

@@ -23,6 +23,10 @@ enum LeagueScope {
     static let leagueKeys = ["ScorePost.scores", "ScorePost.looks", "ScorePost.textOffsets",
                              "ScorePost.gameDaySetups", "ScorePost.player", "ScorePost.homeTeamID", "ScorePost.awayTeamID"]
 
+    /// true while a package is being imported: the editor must not write its (old) in-memory state to the
+    /// stored settings, or it would overwrite the imported ones. The editor reloads after the import.
+    static var storageFrozen: Bool = false
+
     /// The league the editor currently works in.
     private(set) static var current: UUID? = LeagueScope.storedID
 

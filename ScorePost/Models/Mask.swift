@@ -253,6 +253,7 @@ enum LookStore {
     }
 
     static func save(_ looks: [String: KindLook]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(looks) {
             UserDefaults.standard.set(data, forKey: key)
         }

@@ -25,6 +25,7 @@ enum ScoreStore {
     }
 
     static func save(_ scores: [String: ScorePair]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(scores) {
             UserDefaults.standard.set(data, forKey: key)
         }

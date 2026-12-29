@@ -195,6 +195,7 @@ struct EditorView: View {
                         project.refreshSponsors(sponsors)
                         project.refreshMasks(masks)
                     }
+                    LeagueScope.storageFrozen = false
                 }
             }
             .onChange(of: photoItem) { _, item in

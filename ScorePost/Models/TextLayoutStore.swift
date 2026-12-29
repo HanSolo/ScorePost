@@ -28,6 +28,7 @@ enum TextLayoutStore {
     }
 
     static func save(_ offsets: [String: SlotOffset]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(offsets) {
             UserDefaults.standard.set(data, forKey: key)
         }
@@ -70,6 +71,7 @@ enum GameDayDateStore {
     }
 
     static func save(_ date: Date) {
+        guard !LeagueScope.storageFrozen else { return }
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: key)
     }
 }
@@ -86,6 +88,7 @@ enum GameDaySetupStore {
     }
 
     static func save(_ setups: [String: GameDaySetup]) {
+        guard !LeagueScope.storageFrozen else { return }
         if let data = try? JSONEncoder().encode(setups) {
             UserDefaults.standard.set(data, forKey: key)
         }

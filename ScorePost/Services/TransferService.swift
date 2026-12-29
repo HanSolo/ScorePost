@@ -178,6 +178,12 @@ enum TransferService {
     /// Adds the content of a package. `overwrite`: items that exist already (same id) are replaced by the
     /// imported ones, otherwise they are left as they are. Returns a short report for the user.
     static func apply(_ preview: TransferPreview, overwrite: Bool, context: ModelContext) -> String {
+        // The editor reloads after the import and then switches the writing on again (the timer is only a safety net)
+        LeagueScope.storageFrozen = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            LeagueScope.storageFrozen = false
+        }
         let manifest: TransferManifest = preview.manifest
         let blobs: [Data] = preview.blobs
         var added: Int = 0
