@@ -16,6 +16,9 @@ struct PreviewArea: View {
     @State private var gestureBase: PhotoTransform?
     @State private var textDrag: (target: MoveTarget, base: SlotOffset)?
     @State private var dragBases: [MoveTarget: SlotOffset] = [:]
+    @State private var showMoveHint: Bool = false
+    /// How many times the move hint was shown (it only appears for the first few photos).
+    @AppStorage("ScorePost.moveHintCount") private var moveHintCount: Int = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -63,13 +66,6 @@ struct PreviewArea: View {
                         .allowsHitTesting(false)
                     }
 
-                    // Center guides, only while an item is exactly centered
-                    if project.snapGuide.vertical {
-                        Rectangle().fill(Color.cyan)
-                            .frame(width: 1.5, height: size.height * scale)
-                            .offset(x: size.width * scale / 2 - 0.75)
-                            .allowsHitTesting(false)
-                    }
                     // Lines where the dragged item lines up with another item
                     ForEach(project.snapGuide.linesX, id: \.self) { x in
                         Rectangle().fill(Color.pink)
@@ -96,12 +92,25 @@ struct PreviewArea: View {
                             .offset(y: y * size.height * scale - 0.75)
                             .allowsHitTesting(false)
                     }
-                    if project.snapGuide.horizontal {
-                        Rectangle().fill(Color.cyan)
-                            .frame(width: size.width * scale, height: 1.5)
-                            .offset(y: size.height * scale / 2 - 0.75)
-                            .allowsHitTesting(false)
-                    }
+                }
+
+                // Center guides: while an item or the photo sits exactly in the middle of the canvas
+                if project.snapGuide.vertical {
+                    Rectangle().fill(Color.cyan)
+                        .frame(width: 1.5, height: size.height * scale)
+                        .offset(x: size.width * scale / 2 - 0.75)
+                        .allowsHitTesting(false)
+                }
+                if project.snapGuide.horizontal {
+                    Rectangle().fill(Color.cyan)
+                        .frame(width: size.width * scale, height: 1.5)
+                        .offset(y: size.height * scale / 2 - 0.75)
+                        .allowsHitTesting(false)
+                }
+
+                // Hint after loading a photo: it can be moved and zoomed
+                if showMoveHint {
+                    moveHint
                 }
 
                 // Name of the selected item (or the number of selected items) with a button to deselect
@@ -150,6 +159,7 @@ struct PreviewArea: View {
                 }
             }
             .gesture(photoGesture(previewScale: scale))
+            .onChange(of: project.photoLoadCount) { _, _ in showHintForNewPhoto() }
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
     }
@@ -191,11 +201,13 @@ struct PreviewArea: View {
         DragGesture()
             .simultaneously(with: MagnifyGesture())
             .onChanged { value in
+                // Style and Elements tabs: a drag moves items. Photo and Match tabs: it moves the photo
                 if project.textEditing {
                     dragText(value.first, previewScale: s)
                     return
                 }
                 guard let photo = project.photo else { return }
+                if showMoveHint { showMoveHint = false }
                 let canvas = project.format.size
                 let base   = gestureBase ?? project.transform
                 gestureBase = base
@@ -204,6 +216,11 @@ struct PreviewArea: View {
                 var t        = base
                 t.scale      = base.scale * (value.second?.magnification ?? 1)
                 t.scale      = min(max(t.scale, PhotoTransform.minScale), PhotoTransform.maxScale)
+                // Close to 100 % the size snaps back to the start size
+                if value.second != nil, abs(t.scale - 1) < 0.03 {
+                    if project.transform.scale != 1 { UISelectionFeedbackGenerator().selectionChanged() }
+                    t.scale = 1
+                }
                 let d0       = base.displaySize(photoSize: photo.size, canvas: canvas)
                 let d1       = t.displaySize(photoSize: photo.size, canvas: canvas)
                 let anchor   = value.second?.startAnchor ?? .center
@@ -217,6 +234,16 @@ struct PreviewArea: View {
                 cx -= drag.width  / s / d1.width
                 cy -= drag.height / s / d1.height
 
+                // The middle of the photo snaps to the middle of the canvas (cyan guide lines)
+                var guide: EditorProject.SnapGuide = EditorProject.SnapGuide()
+                let reach: CGFloat = 10 / s
+                if abs((0.5 - cx) * d1.width) < reach { cx = 0.5; guide.vertical = true }
+                if abs((0.5 - cy) * d1.height) < reach { cy = 0.5; guide.horizontal = true }
+                if (guide.vertical && !project.snapGuide.vertical) || (guide.horizontal && !project.snapGuide.horizontal) {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                if guide != project.snapGuide { project.snapGuide = guide }
+
                 t.center          = CGPoint(x: cx, y: cy)
                 project.transform = t.clamped(photoSize: photo.size, canvas: canvas)
             }
@@ -228,8 +255,35 @@ struct PreviewArea: View {
                     dragBases = [:]
                 }
                 gestureBase = nil
+                if project.snapGuide != EditorProject.SnapGuide() { project.snapGuide = EditorProject.SnapGuide() }
                 project.commitTransform()
             }
+    }
+
+    /// The four-arrow symbol shown for a moment after a photo was loaded.
+    private var moveHint: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                .font(.system(size: 34, weight: .semibold))
+            Text("Drag to move, pinch to zoom")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .transition(.opacity)
+        .allowsHitTesting(false)
+    }
+
+    private func showHintForNewPhoto() {
+        guard project.photo != nil, moveHintCount < 4 else { return }
+        moveHintCount += 1
+        withAnimation(.easeOut(duration: 0.25)) { showMoveHint = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            withAnimation(.easeIn(duration: 0.4)) { showMoveHint = false }
+        }
     }
 
     /// The lines along the edges of the safe zone (only where it cuts something off).

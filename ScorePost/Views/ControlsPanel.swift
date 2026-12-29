@@ -250,15 +250,30 @@ struct ControlsPanel: View {
             sizeSlider("Contrast", value: Binding(get: { project.photoContrast },
                                                   set: { (value: Double) in project.photoContrast = value }),
                        range: -1...1, reset: 0.0)
+            if let iso = project.photoISO, iso >= 6400, project.photoDenoise == 0 {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text("ISO \(iso): this photo may be noisy. Noise reduction can help.")
+                        .font(.caption)
+                    Spacer(minLength: 4)
+                    Button("Apply") { project.photoDenoise = 0.4 }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.bordered)
+                }
+            }
+            sizeSlider("Noise reduction", value: Binding(get: { project.photoDenoise },
+                                                         set: { (value: Double) in project.photoDenoise = value }),
+                       range: 0...1, reset: 0.0)
             HStack {
-                caption("Saved for this kind of post. +1 is one stop brighter; very bright spots can clip.")
+                caption("Saved for this kind of post. +1 is one stop brighter; very bright spots can clip. Noise reduction is for high-ISO photos; too much makes them soft.")
                 Spacer()
                 Button("Reset") {
                     project.photoBrightness = 0
                     project.photoContrast = 0
+                    project.photoDenoise = 0
                 }
                 .font(.footnote)
-                .disabled(project.photoBrightness == 0 && project.photoContrast == 0)
+                .disabled(project.photoBrightness == 0 && project.photoContrast == 0 && project.photoDenoise == 0)
             }
         }
         .disabled(project.photo == nil)

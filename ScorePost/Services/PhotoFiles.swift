@@ -69,6 +69,34 @@ nonisolated enum PhotoFiles {
         return UIImage(cgImage: cg, scale: 1, orientation: .up)
     }
 
+    // MARK: - ISO
+
+    /// ISO value of a photo file (JPEG, HEIC or RAW), nil if the file does not say.
+    static func iso(url: URL) -> Int? {
+        let scoped: Bool = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let options: CFDictionary = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source: CGImageSource = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
+        return iso(source: source)
+    }
+
+    /// ISO value of photo data, nil if the data does not say.
+    static func iso(data: Data) -> Int? {
+        let options: CFDictionary = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source: CGImageSource = CGImageSourceCreateWithData(data as CFData, options) else { return nil }
+        return iso(source: source)
+    }
+
+    private static func iso(source: CGImageSource) -> Int? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] else { return nil }
+        if let list = exif[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber], let first: NSNumber = list.first {
+            return first.intValue
+        }
+        if let single = exif[kCGImagePropertyExifISOSpeed] as? NSNumber { return single.intValue }
+        return nil
+    }
+
     // MARK: - Thumbnails
 
     /// A thumbnail for the browser. Uses the preview inside the file when it is big enough (fast), otherwise

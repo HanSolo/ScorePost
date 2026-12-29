@@ -184,6 +184,8 @@ struct EditorView: View {
             .onChange(of: masks.map(\.id)) { _, _ in project.refreshMasks(masks) }
             .onChange(of: sponsors.map { "\($0.id)\($0.fileName)" }) { _, _ in project.refreshSponsors(sponsors) }
             .onChange(of: showSafeZone) { _, new in project.safeZoneOn = new }
+            .onChange(of: project.denoiseToken) { _, _ in project.refreshDenoise() }
+            .onAppear { project.refreshDenoise() }
             // After an import the stored layouts may have changed: load them again
             .onReceive(NotificationCenter.default.publisher(for: TransferService.importedNotification)) { _ in
                 Task { @MainActor in
@@ -217,7 +219,8 @@ struct EditorView: View {
         let image = await Task.detached(priority: .userInitiated) {
             ImageLoader.downsampled(data: data, maxPixel: 3200)
         }.value
-        if let image { project.setPhoto(image) } else { message = "The photo could not be decoded." }
+        let iso: Int? = PhotoFiles.iso(data: data)
+        if let image { project.setPhoto(image, iso: iso) } else { message = "The photo could not be decoded." }
     }
 
     /// A photo from the Files app or a camera folder (JPEG, HEIC, PNG or RAW).
@@ -225,8 +228,9 @@ struct EditorView: View {
         let image: UIImage? = await Task.detached(priority: .userInitiated) {
             PhotoFiles.load(url: url, maxPixel: 3200)
         }.value
+        let iso: Int? = PhotoFiles.iso(url: url)
         if let image {
-            project.setPhoto(image)
+            project.setPhoto(image, iso: iso)
         } else {
             message = "The photo could not be loaded. RAW files from a very new camera may need a newer iOS version."
         }

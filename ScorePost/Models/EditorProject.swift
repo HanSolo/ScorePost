@@ -988,6 +988,16 @@ final class EditorProject {
         }
     }
 
+    /// Noise reduction of the photo, 0...1 (high ISO). Saved per kind of post.
+    var photoDenoise: Double {
+        get { looks[template.kind.rawValue]?.photoDenoise ?? 0 }
+        set {
+            let value: Double = min(max(newValue, 0), 1)
+            looks[template.kind.rawValue, default: newLook].photoDenoise = value < 0.005 ? nil : value
+            LookStore.save(looks)
+        }
+    }
+
     /// Contrast of the photo, -1...1.
     var photoContrast: Double {
         get { looks[template.kind.rawValue]?.photoContrast ?? 0 }
@@ -1340,8 +1350,75 @@ final class EditorProject {
 
     // MARK: - Photo
 
-    /// Photo of the currently selected template kind.
-    var photo: UIImage? { photoStates[template.kind]?.image }
+    /// Photo of the currently selected template kind (with noise reduction, when it is switched on and calculated).
+    var photo: UIImage? {
+        guard let state = photoStates[template.kind] else { return nil }
+        if photoDenoise > 0.004, let cached = denoised[template.kind], cached.source == ObjectIdentifier(state.image) {
+            return cached.image
+        }
+        return state.image
+    }
+
+    // MARK: - Noise reduction
+
+    private struct DenoisedPhoto {
+        let source   : ObjectIdentifier
+        let strength : Double
+        let image    : UIImage
+    }
+
+    /// Photos with noise reduction, per kind of post. The stored photo itself is never changed.
+    private var denoised: [TemplateKind: DenoisedPhoto] = [:]
+    @ObservationIgnored private var denoiseTask: Task<Void, Never>?
+
+    /// Changes whenever the noise reduction has to be calculated again (other photo, other kind, other strength).
+    struct DenoiseToken: Equatable {
+        let kind     : TemplateKind
+        let source   : ObjectIdentifier?
+        let strength : Double
+    }
+
+    var denoiseToken: DenoiseToken {
+        let source: ObjectIdentifier? = photoStates[template.kind].map { (state: PhotoState) -> ObjectIdentifier in ObjectIdentifier(state.image) }
+        return DenoiseToken(kind: template.kind, source: source, strength: photoDenoise)
+    }
+
+    /// Calculates the noise reduction in the background (after a short pause, so dragging the slider stays smooth).
+    func refreshDenoise() {
+        denoiseTask?.cancel()
+        let kind: TemplateKind = template.kind
+        let strength: Double = photoDenoise
+        guard let state = photoStates[kind], strength > 0.004 else {
+            denoised[kind] = nil
+            return
+        }
+        let source: UIImage = state.image
+        let sourceID: ObjectIdentifier = ObjectIdentifier(source)
+        if let cached = denoised[kind], cached.source == sourceID, abs(cached.strength - strength) < 0.001 { return }
+        denoiseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            let result: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                PhotoDenoise.apply(source, strength: strength)
+            }.value
+            if Task.isCancelled { return }
+            guard let self, let result else { return }
+            self.denoised[kind] = DenoisedPhoto(source: sourceID, strength: strength, image: result)
+        }
+    }
+
+    /// Before saving: makes sure the photo has exactly the chosen noise reduction (waits for nothing, calculates now).
+    func ensureDenoised() {
+        let kind: TemplateKind = template.kind
+        let strength: Double = photoDenoise
+        guard let state = photoStates[kind], strength > 0.004 else { return }
+        let sourceID: ObjectIdentifier = ObjectIdentifier(state.image)
+        if let cached = denoised[kind], cached.source == sourceID, abs(cached.strength - strength) < 0.001 { return }
+        denoiseTask?.cancel()
+        if let result: UIImage = PhotoDenoise.apply(state.image, strength: strength) {
+            denoised[kind] = DenoisedPhoto(source: sourceID, strength: strength, image: result)
+        }
+    }
 
     /// Zoom/pan of the photo of the currently selected template kind.
     var transform: PhotoTransform {
@@ -1360,9 +1437,19 @@ final class EditorProject {
         clampTransform()
     }
 
+    /// ISO of the photo of each kind of post, as far as the file said (not saved across launches).
+    private var isoByKind: [TemplateKind: Int] = [:]
+
+    /// ISO of the photo of the current kind of post.
+    var photoISO: Int? { isoByKind[template.kind] }
+
+    /// Counts the photos that were loaded (a new photo shows the move hint).
+    var photoLoadCount: Int = 0
+
     /// Sets (or removes, with nil) the photo of the current template kind.
-    func setPhoto(_ image: UIImage?) {
+    func setPhoto(_ image: UIImage?, iso: Int? = nil) {
         let kind = template.kind
+        isoByKind[kind] = image == nil ? nil : iso
         guard let image else {
             photoStates[kind] = nil
             if kind == .gameDay {
@@ -1373,6 +1460,7 @@ final class EditorProject {
             return
         }
         photoStates[kind] = PhotoState(image: image)
+        photoLoadCount += 1
         if kind == .gameDay {
             if let team = homeTeam { GameDayPhotoStore.shared.save(image: image, transform: PhotoTransform(), for: team.id) }
         } else {

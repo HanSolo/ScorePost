@@ -148,6 +148,8 @@ struct KindLook: Codable, Equatable {
     /// Brightness (-1...1, +1 = one stop brighter) and contrast (-1...1) of the photo. nil = 0.
     var photoBrightness : Double?
     var photoContrast   : Double?
+    /// Noise reduction of the photo, 0...1 (high-ISO photos from sports halls). nil = off.
+    var photoDenoise    : Double?
     /// Color of the built-in overlay's gradient. nil = black.
     var overlayHex      : String?
 }
