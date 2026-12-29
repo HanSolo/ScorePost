@@ -17,6 +17,8 @@ struct PreviewArea: View {
     @State private var textDrag: (target: MoveTarget, base: SlotOffset)?
     @State private var dragBases: [MoveTarget: SlotOffset] = [:]
     /// true from the first change of a drag until it is finished (also when the system cancels it).
+    /// Last time a drag moved: a tap that comes right after it belongs to that drag (mouse up) and selects nothing.
+    @State private var dragMovedAt: Date = Date.distantPast
     @State private var gestureLive: Bool = false
     /// Switches back to false by itself when the gesture ends or is cancelled, even if `onEnded` is never called
     /// (with a mouse on the Mac a drag can end without it, and the old target stayed in use).
@@ -159,6 +161,8 @@ struct PreviewArea: View {
                 }
             }
             .onTapGesture(count: 1) { (location: CGPoint) in
+                // The end of a drag can also count as a tap (mouse): it must not toggle or change the selection
+                if Date().timeIntervalSince(dragMovedAt) < 0.4 { return }
                 if project.textEditing {
                     tapSelect(at: CGPoint(x: location.x / scale, y: location.y / scale), previewScale: scale)
                 }
@@ -211,6 +215,7 @@ struct PreviewArea: View {
             .updating($gestureTouching) { _, state, _ in state = true }
             .onChanged { value in
                 gestureLive = true
+                dragMovedAt = Date()
                 // Style and Elements tabs: a drag moves items. Photo and Match tabs: it moves the photo
                 if project.textEditing {
                     dragText(value.first, previewScale: s)
@@ -263,6 +268,7 @@ struct PreviewArea: View {
     /// Ends a drag: stores the new positions or the photo transform. Safe to call twice.
     private func finishGesture() {
         guard gestureLive || textDrag != nil || gestureBase != nil else { return }
+        dragMovedAt = Date()
         if textDrag != nil {
             project.commitOffsets()
             project.endMove()
