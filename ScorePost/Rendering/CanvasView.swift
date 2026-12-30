@@ -22,6 +22,13 @@ struct CanvasView: View {
             background
 
             if !project.showOriginal, let variant = project.variant {
+                // The colored gradient of the built-in overlay is part of that overlay. With another overlay (or none)
+                // it is drawn here, between the photo and the overlay
+                if variant.mask != .generated, let hex = variant.overlayHex {
+                    ColorScrim(hex: hex, kind: project.template.kind, orientation: variant.orientation, dim: variant.dim)
+                        .frame(width: size.width, height: size.height)
+                        .allowsHitTesting(false)
+                }
                 if let mask = MaskProvider.image(for: project.template, variant: variant) {
                     Image(uiImage: mask)
                         .resizable()
@@ -343,5 +350,33 @@ private struct SlotView: View {
                             shrinkToFit : !isScore,
                             gradientAmount: isScore ? slot.style.gradientAmount : nil,
                             hollow      : slot.style.hollow == true))
+    }
+}
+
+
+/// Colored gradient from the edge where the scores sit, like the built-in overlay's (same geometry and strength).
+private struct ColorScrim: View {
+    let hex: String
+    let kind: TemplateKind
+    let orientation: LayoutOrientation
+    let dim: Double
+
+    var body: some View {
+        let color: Color = Color(hex: hex)
+        if kind == .gameDay {
+            LinearGradient(colors: [color.opacity(0.40 * dim), color.opacity(0.80 * dim)], startPoint: .top, endPoint: .bottom)
+        } else {
+            let points: (UnitPoint, UnitPoint) = ends
+            LinearGradient(colors: [color.opacity(0.85 * dim), color.opacity(0)], startPoint: points.0, endPoint: points.1)
+        }
+    }
+
+    private var ends: (UnitPoint, UnitPoint) {
+        switch orientation {
+            case .horizontal    : return (UnitPoint(x: 0.5, y: 1),    UnitPoint(x: 0.5, y: 0.45))
+            case .horizontalTop : return (UnitPoint(x: 0.5, y: 0),    UnitPoint(x: 0.5, y: 0.55))
+            case .verticalLeft  : return (UnitPoint(x: 0,   y: 0.5),  UnitPoint(x: 0.55, y: 0.5))
+            case .verticalRight : return (UnitPoint(x: 1,   y: 0.5),  UnitPoint(x: 0.45, y: 0.5))
+        }
     }
 }

@@ -52,8 +52,10 @@ extension ControlsPanel {
                 .disabled(project.availableFormats.count < 2)
             }
 
-            // How dark the built-in overlay makes the photo
+            // How dark the built-in overlay (or the colored gradient under another overlay) makes the photo
             if case .builtIn = project.maskChoice {
+                sizeSlider("Darkness", value: $project.overlayDim, range: 0...1, reset: project.template.kind == .gameDay ? 0.4 : 1.0)
+            } else if project.overlayHex != nil {
                 sizeSlider("Darkness", value: $project.overlayDim, range: 0...1, reset: project.template.kind == .gameDay ? 0.4 : 1.0)
             }
         }

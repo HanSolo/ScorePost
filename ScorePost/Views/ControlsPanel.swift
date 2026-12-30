@@ -286,7 +286,7 @@ struct ControlsPanel: View {
             Toggle("Black and white", isOn: Binding(get: { project.photoMono }, set: { (on: Bool) in project.photoMono = on }))
             Toggle("Color tint", isOn: Binding(
                 get: { project.photoTintHex != nil },
-                set: { (on: Bool) in project.photoTintHex = on ? (project.homeLogoColorHex() ?? "#1E6BFF") : nil }))
+                set: { (on: Bool) in project.photoTintHex = on ? (project.photoTintLastHex ?? project.homeLogoColorHex() ?? "#1E6BFF") : nil }))
             if project.photoTintHex != nil {
                 HStack {
                     ColorPicker("Tint color", selection: Binding(
@@ -302,13 +302,13 @@ struct ControlsPanel: View {
             }
             Toggle("Colored overlay gradient", isOn: Binding(
                 get: { project.overlayHex != nil },
-                set: { (on: Bool) in project.overlayHex = on ? "#0A1E50" : nil }))
+                set: { (on: Bool) in project.overlayHex = on ? (project.overlayLastHex ?? "#0A1E50") : nil }))
             if project.overlayHex != nil {
                 ColorPicker("Overlay color", selection: Binding(
                     get: { Color(hex: project.overlayHex ?? "#0A1E50") },
                     set: { (color: Color) in project.overlayHex = color.hexString }))
             }
-            caption("The look is saved for this kind of post. The overlay color applies to the built-in overlay.")
+            caption("The look is saved for this kind of post. With your own overlay or without one, the gradient is drawn between the photo and the overlay; its strength is the Darkness slider in the Style tab.")
         }
     }
 

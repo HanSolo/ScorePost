@@ -975,8 +975,15 @@ final class EditorProject {
     /// Color tint over the photo (hex) and how strong it is. nil = no tint.
     var photoTintHex: String? {
         get { looks[template.kind.rawValue]?.photoTintHex }
-        set { looks[template.kind.rawValue, default: newLook].photoTintHex = newValue; LookStore.save(looks) }
+        set {
+            looks[template.kind.rawValue, default: newLook].photoTintHex = newValue
+            if let newValue { looks[template.kind.rawValue, default: newLook].photoTintLastHex = newValue }
+            LookStore.save(looks)
+        }
     }
+
+    /// The tint color to start with when the tint is switched on: the last one chosen for this kind of post.
+    var photoTintLastHex: String? { looks[template.kind.rawValue]?.photoTintLastHex }
 
     var photoTintAmount: Double {
         get { looks[template.kind.rawValue]?.photoTintAmount ?? 0.6 }
@@ -1016,8 +1023,15 @@ final class EditorProject {
     /// Color of the built-in overlay's gradient (hex). nil = black.
     var overlayHex: String? {
         get { looks[template.kind.rawValue]?.overlayHex }
-        set { looks[template.kind.rawValue, default: newLook].overlayHex = newValue; LookStore.save(looks) }
+        set {
+            looks[template.kind.rawValue, default: newLook].overlayHex = newValue
+            if let newValue { looks[template.kind.rawValue, default: newLook].overlayLastHex = newValue }
+            LookStore.save(looks)
+        }
     }
+
+    /// The gradient color to start with when the colored gradient is switched on: the last one chosen.
+    var overlayLastHex: String? { looks[template.kind.rawValue]?.overlayLastHex }
 
     /// Call after the address was edited, so it is stored for the home team.
     func saveAddress() {
@@ -1749,6 +1763,8 @@ extension EditorProject {
         dest.photoMono       = source.photoMono
         dest.photoTintHex    = source.photoTintHex
         dest.photoTintAmount = source.photoTintAmount
+        dest.photoTintLastHex = source.photoTintLastHex
+        dest.overlayLastHex   = source.overlayLastHex
         looks[to] = dest
         LookStore.save(looks)
     }

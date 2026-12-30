@@ -145,6 +145,9 @@ struct KindLook: Codable, Equatable {
     var photoMono       : Bool?
     var photoTintHex    : String?
     var photoTintAmount : Double?
+    /// Last chosen tint and overlay gradient color: kept while the switch is off, so it comes back when it is switched on.
+    var photoTintLastHex: String?
+    var overlayLastHex  : String?
     /// Brightness (-1...1, +1 = one stop brighter) and contrast (-1...1) of the photo. nil = 0.
     var photoBrightness : Double?
     var photoContrast   : Double?
