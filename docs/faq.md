@@ -29,8 +29,17 @@ An overlay needs transparency. Use a PNG from Files. Photos may turn a PNG into 
 **Can I get my team's logo back after deleting it?**
 Import it again. Teams and their logos are stored in your Library, and in an exported **.scorepost** file if you made one.
 
+**Where is the Library?**
+Tap the gear at the top right and choose **Library**. **Done** at the top left brings you back to the editor.
+
 **How do I see the intro again?**
-In the Library tab, under **About**.
+Gear, **Library**, then **About**, then **Show the quick tour**.
+
+**My text does not wrap into lines.**
+Switch on **Wrap into lines** in the **Layout** group of the Elements tab. The switch is not shown for Game Day texts with a plate, an icon, lines at the side or a two-colored word. They are drawn in one line.
+
+**Where are Undo and Redo?**
+In Design mode at the left end of the grip row above the tabs, next to **Hold to compare**.
 
 **Is ScorePost free? Is it open source?**
 ScorePost is open source under the Apache License 2.0.

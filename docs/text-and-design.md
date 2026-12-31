@@ -5,7 +5,7 @@ title: Text and design
 
 # Text and design
 
-Everything below is in the **Elements** tab (in Design mode).
+Everything below is in the **Elements** tab (in Design mode). Undo and redo are at the left end of the grip row above the tabs.
 
 ## Select, move and change
 
@@ -15,17 +15,48 @@ Orange dashed frames show the elements you can move. While you drag, the element
 
 ## Text style
 
-For each text you can choose:
+The Elements tab shows the same settings for every text. The most used ones are at the top, the rest is in folding groups.
 
-- **Size** (the sliders show percent; tap the number to type a value)
+At the top:
+
+- **Size** (the sliders show percent; tap the number to type a value, a double tap sets it back)
+- **Style**: **Filled** or **Outlined**, with the **color** next to it
 - **Font**
-- **Color**
-- **Style**: **Filled** or **Outlined**
-- **Border**: a colored edge around filled letters, with its own color and width
 
-**Filled** draws solid letters. **Outlined** draws only the line of the letters, without fill, in the text color. The **Border width** slider sets the width of the border or of the outline line.
+**Filled** draws solid letters. **Outlined** draws only the line of the letters, without fill, in the text color.
 
-Scores can also have a **gradient** (light on top, dark at the bottom) and a **glow**, each for a single score. For very readable scores on busy photos, a **colored box** behind the digits is the safest choice.
+Under that, tap a group to open it:
+
+- **Border** (called **Line** for outlined letters): a colored edge around filled letters, with its own color and width. The width slider also sets the width of the outline line.
+- **Layout**: **Align**, **Wrap into lines**, **Box width** and **Tilt** (see below). Title and subtitle also have a quarter turn (0, 90, 180, 270 degrees) that turns the whole text on its side.
+- **Glow and gradient**: **Glow** and **Gradient** (see below).
+- **Decoration** (Game Day texts): capitals, shadow, lines left and right, letter spacing, an icon, a colored plate behind the text and the colors of the title.
+
+For very readable scores on busy photos, a **colored box** behind the digits is the safest choice.
+
+## Align and text box
+
+In **Layout**, **Align** sets how a text sits in its frame: left, center or right. **Wrap into lines** turns the frame into a text box: a long text breaks into as many lines as fit the **Box width**, and the frame grows or shrinks with the number of lines. Drag the **Box width** slider to make the box wider or narrower. The text keeps its size, so a narrow box gives more lines.
+
+Wrapping works for plain texts and for texts with capitals, letter spacing or a shadow. Game Day texts with a plate, an icon, lines at the side or a two-colored word are drawn in one line, so the switch is not shown for them.
+
+## Tilt
+
+**Tilt** in **Layout** turns a text, a score, a logo or a sponsor to any angle. The slider snaps firmly to 0, 90, 180 and 270 degrees, and lightly to the steps in between at 45 degrees, so a straight position is easy to find. The orange selection frame turns with the element.
+
+## Glow and gradient
+
+In **Glow and gradient**, **Glow** adds a soft light around the letters in a color of your choice. **Glow size** sets the radius, **Spread** how far the soft outer layers reach and **Strength** how bright it is. **Gradient** makes the letters lighter at the top and darker at the bottom, with an **amount** slider.
+
+Logos and sponsors have a group **Border, tilt and glow** with the same tilt and glow.
+
+## Logos and sponsors
+
+Tap a logo or a sponsor in the preview. In the Elements tab you set its size, and in **Border, tilt and glow**:
+
+- **Tilt**: any angle, like for texts.
+- **Glow**: like for texts. The glow follows the shape of a PNG with a transparent background.
+- **Border**: an outline in the color and width of your choice that follows the contour of the logo. A white border around a logo with a transparent background keeps it readable on a busy photo.
 
 ## Several elements at once
 

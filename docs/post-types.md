@@ -17,6 +17,8 @@ Shows the two teams, their logos and the score, with a title ("HALFTIME", "FINAL
 - **Team names** and the **Separator** between the scores (a line or "vs")
 - **Score box**: a colored box behind each score. Each score can also be shown as an outline, for example for the losing team.
 
+Each score has the same options as every other text: own color, filled or outlined, tilt, glow and gradient (Elements tab). Size, font, box and border are shared by both scores.
+
 ## Game Day
 
 An announcement with the two logos, a title, the date and time, and the address. In the **Match** tab you type the date, the time and the address. **Show on the post** switches each part on or off. Logos can be grouped (side by side or stacked) or placed freely.

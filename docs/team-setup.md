@@ -5,11 +5,11 @@ title: Set up a team once
 
 # Set up a team once
 
-Open the **Library** tab.
+Tap the **gear** at the top right and choose **Library**. The Library holds your teams, logos, overlays, sponsors, icons and fonts. **Done** at the top left brings you back to the editor.
 
 ## Leagues
 
-A league keeps its own teams and its own looks, titles, texts and sponsors. If you photograph for two teams in different leagues, make one league for each. The league switcher is at the top of the editor.
+A league keeps its own teams and its own looks, titles, texts and sponsors. If you photograph for two teams in different leagues, make one league for each. The league switcher is at the top left of the editor, and in the Library.
 
 ## Team logos
 
@@ -23,7 +23,7 @@ The **Darkness** slider in the Style tab sets how strongly the built-in overlay 
 
 ## Sponsors and icons
 
-**Import sponsor logo...** adds a sponsor logo (PNG with transparency). In the Style tab, under **Sponsors**, you choose the sponsor and its size and drag it to its place. Halftime and final posts can show a second sponsor. **Import icon...** adds your own icons for texts.
+**Import sponsor logo...** adds a sponsor logo (PNG with transparency). In the Style tab, under **Sponsors**, you choose the sponsor and its size and drag it to its place. Halftime and final posts can show a second sponsor. Tap a sponsor in the preview to give it a tilt, a glow or an outline (see [Text and design](text-and-design.html)). **Import icon...** adds your own icons for texts.
 
 ## Looks
 
@@ -37,4 +37,4 @@ A look keeps the style, not the texts, the teams or the score.
 
 ## Fonts
 
-ScorePost has five open fonts built in. You can import your own fonts in the Library. Check the license of a font before you use it in public posts.
+ScorePost has five open fonts built in. You can import your own fonts in the Library (**Import font...**). Check the license of a font before you use it in public posts.
