@@ -108,6 +108,18 @@ enum MaskChoice: Codable, Hashable {
 }
 
 
+extension KindLook {
+    /// The look with the score styles of older versions moved to their new place.
+    var migrated: KindLook {
+        guard var settings = text else { return self }
+        settings.migrateScoreStyles()
+        var result: KindLook = self
+        result.text = settings
+        return result
+    }
+}
+
+
 /// Overlay choice and layout orientation of one kind of post.
 struct KindLook: Codable, Equatable {
     var mask        : MaskChoice        = .builtIn
@@ -223,6 +235,53 @@ struct TextStyleSettings: Codable, Equatable {
     var parts             : [String: PartStyle]?
     var labelScale        : Double?
     var numberOpacity     : Double?
+
+    /// Older versions kept the look of each score (color, box color, filled/outlined, glow, gradient) in the fields above,
+    /// with the glow and gradient strength shared. Now it lives in the part style of each score, like every other
+    /// text. Moves the old values over (once) and clears the old fields.
+    mutating func migrateScoreStyles() {
+        let size: Double? = scoreGlowSize
+        let spread: Double? = scoreGlowSpread
+        let strength: Double? = scoreGlowOpacity
+        let amount: Double? = scoreGradientAmount
+        var dict: [String: PartStyle] = parts ?? [:]
+        for home in [true, false] {
+            let fill: String?      = home ? homeScoreFillHex : awayScoreFillHex
+            let box: String?       = home ? homeScoreBoxHex : awayScoreBoxHex
+            let outlined: Bool?    = home ? homeScoreOutlined : awayScoreOutlined
+            let glow: String?      = home ? homeScoreGlowHex : awayScoreGlowHex
+            let gradient: Bool?    = home ? homeScoreGradient : awayScoreGradient
+            if fill == nil && box == nil && outlined == nil && glow == nil && gradient == nil { continue }
+            let key: String = home ? "homeScore" : "awayScore"
+            var part: PartStyle = dict[key] ?? PartStyle()
+            if let fill = fill, part.fillHex == nil { part.fillHex = fill }
+            if let box = box, part.boxHex == nil { part.boxHex = box }
+            if outlined == true, part.outlined == nil { part.outlined = true }
+            if let glow = glow, part.glowHex == nil {
+                part.glowHex     = glow
+                part.glowSize    = size
+                part.glowSpread  = spread
+                part.glowOpacity = strength
+            }
+            if gradient == true, part.gradient == nil { part.gradient = amount ?? 0.4 }
+            dict[key] = part
+        }
+        homeScoreFillHex = nil
+        awayScoreFillHex = nil
+        homeScoreBoxHex = nil
+        awayScoreBoxHex = nil
+        homeScoreOutlined = nil
+        awayScoreOutlined = nil
+        homeScoreGlowHex = nil
+        awayScoreGlowHex = nil
+        homeScoreGradient = nil
+        awayScoreGradient = nil
+        scoreGlowSize = nil
+        scoreGlowSpread = nil
+        scoreGlowOpacity = nil
+        scoreGradientAmount = nil
+        parts = dict.isEmpty ? nil : dict
+    }
 }
 
 
@@ -241,6 +300,23 @@ struct PartStyle: Codable, Equatable {
     var borderWidth: Double?
     /// Rotation in quarter turns clockwise (1 = 90, 2 = 180, 3 = 270). nil = 0. Title and subtitle only.
     var turns    : Int?
+    /// Free rotation in degrees clockwise (-180...180) around the center of the frame, on top of `turns`. nil = 0.
+    var angle    : Double?
+    /// Glow (hex color; nil = none), its size, how far the soft layers reach and its strength. nil = defaults.
+    var glowHex    : String?
+    var glowSize   : Double?
+    var glowSpread : Double?
+    var glowOpacity: Double?
+    /// Gradient in the letters: how far the light and dark ends move from the fill color (0.1...0.8). nil = plain fill.
+    var gradient : Double?
+    /// Alignment of the text in its frame: "left" or "right". nil = centered.
+    var align    : String?
+    /// Text box: the text wraps into lines inside the frame (the frame grows with the lines, the font size stays).
+    var wrap     : Bool?
+    /// Width of the frame as a multiple of the width of the layout. nil = 1.
+    var boxWidth : Double?
+    /// Scores only: color of the box behind the digits. nil = the shared box color.
+    var boxHex   : String?
 }
 
 
@@ -251,7 +327,10 @@ enum LookStore {
     /// Keyed by TemplateKind.rawValue.
     static func load() -> [String: KindLook] {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let looks = try? JSONDecoder().decode([String: KindLook].self, from: data) else { return [:] }
+              let decoded = try? JSONDecoder().decode([String: KindLook].self, from: data) else { return [:] }
+        var looks: [String: KindLook] = [:]
+        for (name, look) in decoded { looks[name] = look.migrated }
+        if looks != decoded { save(looks) }
         return looks
     }
 

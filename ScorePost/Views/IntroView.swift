@@ -20,7 +20,7 @@ struct IntroView: View {
 
     private let steps: [Step] = [
         Step(symbol: "books.vertical", title: "1. Add your teams",
-             text: "In the Library tab, import the team logos (from Photos or Files). Sponsors, overlays and icons live there too."),
+             text: "In the Library (gear icon, Settings), import the team logos (from Photos or Files). Sponsors, overlays and icons live there too."),
         Step(symbol: "photo", title: "2. Photo, teams and score",
              text: "In Quick mode, choose a photo (also RAW from your camera folder), pick the two teams in Match and type the score. Drag the preview to move the photo, pinch to zoom."),
         Step(symbol: "paintpalette", title: "3. Set the look once",
@@ -49,7 +49,7 @@ struct IntroView: View {
                 } header: {
                     Text("How ScorePost works")
                 } footer: {
-                    Text("You can open this tour again in the Library tab under About.")
+                    Text("You can open this tour again in the Library (gear icon, Settings) under About.")
                 }
             }
             .navigationTitle("Welcome")

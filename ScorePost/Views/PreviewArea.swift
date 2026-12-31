@@ -48,6 +48,7 @@ struct PreviewArea: View {
                                           style: active ? StrokeStyle(lineWidth: 2.5)
                                                         : StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
                             .frame(width: r.width * scale, height: r.height * scale)
+                            .rotationEffect(.degrees(item.angle))
                             .offset(x: r.minX * scale, y: r.minY * scale)
                     }
                     .allowsHitTesting(false)

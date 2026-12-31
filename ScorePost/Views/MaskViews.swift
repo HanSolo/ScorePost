@@ -94,7 +94,7 @@ struct MaskPickerSheet: View {
                         .buttonStyle(.plain)
                     }
                     if masks.isEmpty {
-                        Text("Import PNG overlays in the Library tab.").foregroundStyle(.secondary)
+                        Text("Import PNG overlays in the Library (Settings).").foregroundStyle(.secondary)
                     }
                 }
             }

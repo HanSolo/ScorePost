@@ -178,3 +178,52 @@ struct SelectAllOnEdit: ViewModifier {
 extension View {
     func selectAllOnEdit() -> some View { modifier(SelectAllOnEdit()) }
 }
+
+
+/// Slider row for an angle in degrees (-180...180): label, slider, value in degrees and a reset button.
+/// The value snaps firmly to 0, 90, 180 and 270 degrees and lightly to the 45 degree steps in between.
+struct AngleSlider: View {
+    let title : String
+    @Binding var value : Double
+
+    private var snapped: Binding<Double> {
+        Binding<Double>(
+            get: { value },
+            set: { (newValue: Double) in
+                let rounded: Double = newValue.rounded()
+                // Strong snap at 0, 90, 180 and 270 degrees (and their negatives), light snap at the 45 degree steps in between
+                let quarter: Double = (rounded / 90.0).rounded() * 90.0
+                let eighth: Double = (rounded / 45.0).rounded() * 45.0
+                if abs(rounded - quarter) <= 6.0 {
+                    value = quarter
+                } else if abs(rounded - eighth) <= 2.0 {
+                    value = eighth
+                } else {
+                    value = rounded
+                }
+            })
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .frame(width: 90, alignment: .leading)
+                .resetOnDoubleTap($value, to: 0)
+            Slider(value: snapped, in: -180...180)
+                .resetOnDoubleTap($value, to: 0)
+            Text("\(Int(value.rounded()))\u{00B0}")
+                .font(.caption.monospacedDigit())
+                .frame(width: 48, alignment: .trailing)
+            Button {
+                value = 0
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: "arrow.counterclockwise").font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .opacity(abs(value) < 0.5 ? 0.25 : 1.0)
+            .disabled(abs(value) < 0.5)
+            .accessibilityLabel("Reset \(title)")
+        }
+    }
+}

@@ -28,7 +28,13 @@ enum SavedLookStore {
 
     static func load() -> [SavedLook] {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let list = try? JSONDecoder().decode([SavedLook].self, from: data) else { return [] }
+              let decoded = try? JSONDecoder().decode([SavedLook].self, from: data) else { return [] }
+        let list: [SavedLook] = decoded.map { (entry: SavedLook) -> SavedLook in
+            var moved: SavedLook = entry
+            moved.look = entry.look.migrated
+            return moved
+        }
+        if list != decoded { save(list) }
         return list
     }
 

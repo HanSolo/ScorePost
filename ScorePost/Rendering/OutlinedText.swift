@@ -12,6 +12,28 @@ import SwiftUI
 import CoreText
 
 
+/// Where a text sits in its frame.
+enum TextAlign: String {
+    case left, center, right
+
+    init(_ raw: String?) {
+        switch raw {
+            case "left"  : self = .left
+            case "right" : self = .right
+            default      : self = .center
+        }
+    }
+
+    var frameAlignment: Alignment {
+        switch self {
+            case .left   : return .leading
+            case .center : return .center
+            case .right  : return .trailing
+        }
+    }
+}
+
+
 struct OutlinedText: View {
     let text        : String
     let fontName    : String
@@ -28,14 +50,23 @@ struct OutlinedText: View {
     var gradientAmount: Double? = nil
     /// true: no fill, only the line, drawn in the `fill` color and as wide as `strokeWidth` says (the "Outlined" style).
     var hollow      : Bool = false
+    /// Where the text sits in its frame (only visible when the text is narrower than the frame).
+    var alignment   : TextAlign = .center
+    /// true: the text wraps into lines inside the frame (the font size is used exactly as given).
+    var wrap        : Bool = false
 
     /// The stroke is centered, so only half of its width lies outside the letters. This factor makes the line wider
     /// than the old outside outline of the same setting, so both halves together look about as strong.
     static let centeredFactor: CGFloat = 1.5
 
     var body: some View {
-        let layout: GlyphLayout = GlyphLayout.make(text: text, fontName: fontName, fontSize: fontSize,
-                                                   tracking: tracking, box: size, shrinkToFit: shrinkToFit)
+        // Room for half of the stroke, so a left or right aligned text does not touch the edge of the frame
+        let inset: CGFloat = (hollow || stroke != nil) ? strokeWidth * Self.centeredFactor / 2 : 0
+        let layout: GlyphLayout = wrap
+            ? GlyphLayout.makeWrapped(text: text, fontName: fontName, fontSize: fontSize, tracking: tracking, box: size,
+                                      alignment: alignment, inset: inset)
+            : GlyphLayout.make(text: text, fontName: fontName, fontSize: fontSize, tracking: tracking, box: size,
+                               shrinkToFit: shrinkToFit, alignment: alignment, inset: inset)
         ZStack {
             if hollow {
                 layout.path
@@ -86,8 +117,55 @@ struct GlyphLayout {
     var capTop   : CGFloat
     var baseline : CGFloat
 
+    /// Height of one line of a font.
+    static func lineHeight(_ font: UIFont) -> CGFloat { max(font.ascender - font.descender, 1) }
+
+    /// The lines of a text that wraps inside `width` (new lines in the text always start a new line).
+    static func wrap(text: String, font: UIFont, tracking: CGFloat, width: CGFloat) -> [String] {
+        var result: [String] = []
+        let paragraphs: [String] = text.components(separatedBy: "\n")
+        for paragraph in paragraphs {
+            if paragraph.isEmpty { result.append(""); continue }
+            let attributed: NSAttributedString = NSAttributedString(string: paragraph, attributes: [.font: font, .kern: tracking])
+            let typesetter: CTTypesetter = CTTypesetterCreateWithAttributedString(attributed)
+            let ns: NSString = paragraph as NSString
+            var start: Int = 0
+            while start < ns.length {
+                let count: Int = CTTypesetterSuggestLineBreak(typesetter, start, Double(max(width, 1)))
+                if count <= 0 { break }
+                let piece: String = ns.substring(with: NSRange(location: start, length: count))
+                result.append(piece.trimmingCharacters(in: .whitespaces))
+                start += count
+            }
+        }
+        return result.isEmpty ? [""] : result
+    }
+
+    /// A text that wraps into lines inside the box: every line is laid out like a single line, one below the other,
+    /// the block is centered vertically. The font size is used exactly as given.
+    static func makeWrapped(text: String, fontName: String, fontSize: CGFloat, tracking: CGFloat, box: CGSize,
+                            alignment: TextAlign, inset: CGFloat) -> GlyphLayout {
+        let font: UIFont = ScoreFontFitter.uiFont(fontName, size: fontSize)
+        let lines: [String] = wrap(text: text, font: font, tracking: tracking, width: box.width)
+        let height: CGFloat = lineHeight(font)
+        let top: CGFloat = (box.height - height * CGFloat(lines.count)) / 2
+        var all: Path = Path()
+        var capTop: CGFloat = 0
+        var baseline: CGFloat = 0
+        for index in lines.indices {
+            let single: GlyphLayout = make(text: lines[index], fontName: fontName, fontSize: fontSize, tracking: tracking,
+                                           box: CGSize(width: box.width, height: height), shrinkToFit: false,
+                                           alignment: alignment, inset: inset)
+            let y: CGFloat = top + height * CGFloat(index)
+            all.addPath(single.path.offsetBy(dx: 0, dy: y))
+            if index == 0 { capTop = y + single.capTop }
+            baseline = y + single.baseline
+        }
+        return GlyphLayout(path: all, capTop: capTop, baseline: baseline)
+    }
+
     static func make(text: String, fontName: String, fontSize: CGFloat, tracking: CGFloat,
-                     box: CGSize, shrinkToFit: Bool) -> GlyphLayout {
+                     box: CGSize, shrinkToFit: Bool, alignment: TextAlign = .center, inset: CGFloat = 0) -> GlyphLayout {
         // The same font as everywhere else (measuring, outlined digits), so all of them look alike
         let font: UIFont = ScoreFontFitter.uiFont(fontName, size: fontSize)
 
@@ -128,7 +206,12 @@ struct GlyphLayout {
         // Font space (y up, baseline at 0) -> box (y down): scale, flip, centered like a line of Text
         let boxTop: CGFloat = (box.height - lineHeight * scale) / 2
         let baseline: CGFloat = boxTop + font.ascender * scale
-        let left: CGFloat = (box.width - width * scale) / 2
+        let left: CGFloat
+        switch alignment {
+            case .left   : left = inset
+            case .center : left = (box.width - width * scale) / 2
+            case .right  : left = box.width - width * scale - inset
+        }
         var matrix: CGAffineTransform = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: left, ty: baseline)
         let placed: CGPath = glyphs.copy(using: &matrix) ?? glyphs
         // Overlapping contours (many fonts have them) are merged, otherwise the stroke would show inside the letters

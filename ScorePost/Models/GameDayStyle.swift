@@ -52,6 +52,24 @@ struct ItemStyle: Codable, Hashable {
     var borderWidth    : Double?
     /// Rotation in quarter turns clockwise (1 = 90, 2 = 180, 3 = 270). nil = 0.
     var turns          : Int?
+    /// Free rotation in degrees clockwise around the center of the frame. nil = 0.
+    var angle          : Double?
+    /// Glow (hex color; nil = none), its size, reach and strength; gradient amount in the letters (nil = plain fill).
+    var glowHex        : String?
+    var glowSize       : Double?
+    var glowSpread     : Double?
+    var glowOpacity    : Double?
+    var gradient       : Double?
+    /// Alignment in the frame ("left" or "right", nil = centered), text box (wrap into lines), width of the frame as a multiple.
+    var align          : String?
+    var wrap           : Bool?
+    var boxWidth       : Double?
+
+    /// true if the text can wrap into lines: spacing, capitals and shadow are fine, but not a plate, an icon,
+    /// side lines or a differently colored last word (those need the extended drawing, which has one line).
+    var canWrap: Bool {
+        plateHex == nil && (icon ?? "").isEmpty && rules != true && fill2Hex == nil && outline2 != true
+    }
 
     /// true if the text needs the extended drawing (plain texts keep the simple, proven drawing).
     var needsStyledRendering: Bool {
@@ -179,6 +197,13 @@ enum ItemKey {
     static let time    = "time"
     static let address = "address"
     static let versus  = "versus"
+    /// Logos, sponsors and scores only have a free rotation (and a glow for logos and sponsors).
+    static let homeLogo  = "homeLogo"
+    static let awayLogo  = "awayLogo"
+    static let sponsor   = "sponsor"
+    static let sponsor2  = "sponsor2"
+    static let homeScore = "homeScore"
+    static let awayScore = "awayScore"
     static let names   = "names"
     /// Title of the player post (its own style, saved with the text settings, not per home team).
     static let playerTitle = "playerTitle"

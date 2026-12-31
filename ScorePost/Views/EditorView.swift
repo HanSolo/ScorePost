@@ -53,6 +53,8 @@ struct EditorView: View {
     /// false: "Quick" (photo, teams, score, save). true: "Design" (all tools).
     @AppStorage("ScorePost.designMode") private var designMode = false
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Opens the Library (it is reached from the Settings).
+    var openLibrary: () -> Void = {}
 
     /// Quick / Design switch.
     private var modePicker: some View {
@@ -104,9 +106,6 @@ struct EditorView: View {
                     .padding(.horizontal, 8)
                     .sheet(isPresented: $showIntro, onDismiss: { introSeen = true }) { IntroView() }
 
-                if designMode {
-                    EditBar(project: project)
-                }
                 if project.textEditing {
                     SelectionBar(project: project)
                 }
@@ -160,7 +159,7 @@ struct EditorView: View {
                     case .sponsor2:
                         SponsorPickerSheet(current: project.sponsor2ID) { project.sponsor2ID = $0 }
                     case .settings:
-                        SettingsSheet(showSafeZone: $showSafeZone, exportAsJPEG: $exportAsJPEG)
+                        SettingsSheet(showSafeZone: $showSafeZone, exportAsJPEG: $exportAsJPEG, openLibrary: openLibrary)
                     case .files:
                         PhotoBrowserSheet { url in
                             Task { await loadPhoto(url: url) }

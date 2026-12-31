@@ -78,6 +78,12 @@ enum SlotKind: String, Codable, CaseIterable {
             case .lastName  : return "last"
             case .number    : return "number"
             case .versus    : return "versus"
+            case .homeLogo  : return "homeLogo"
+            case .awayLogo  : return "awayLogo"
+            case .sponsor   : return "sponsor"
+            case .sponsor2  : return "sponsor2"
+            case .homeScore : return "homeScore"
+            case .awayScore : return "awayScore"
             default         : return isStatValue ? "value" : (isStatLabel ? "label" : nil)
         }
     }
@@ -95,6 +101,12 @@ enum SlotKind: String, Codable, CaseIterable {
             case .time                  : return ItemKey.time
             case .address               : return ItemKey.address
             case .versus                : return ItemKey.versus
+            case .homeLogo              : return ItemKey.homeLogo
+            case .awayLogo              : return ItemKey.awayLogo
+            case .sponsor               : return ItemKey.sponsor
+            case .sponsor2              : return ItemKey.sponsor2
+            case .homeScore             : return ItemKey.homeScore
+            case .awayScore             : return ItemKey.awayScore
             case .homeName, .awayName   : return ItemKey.names
             case .text1                 : return ItemKey.extra(1)
             case .text2                 : return ItemKey.extra(2)
@@ -274,6 +286,14 @@ struct SlotStyle: Codable, Hashable {
     var gradientAmount: Double?
     var glowSpread  : Double?
     var glowOpacity : Double?
+    /// Free rotation in degrees clockwise around the center of the frame, on top of `turns`. nil = 0.
+    var angle       : Double?
+    /// Alignment in the frame ("left" or "right", nil = centered) and text box (wrap into lines).
+    var align       : String?
+    var wrap        : Bool?
+    /// Logos and sponsors: color of the border that follows the shape of the image, and its width as a multiple of the standard width.
+    var logoBorderHex  : String?
+    var logoBorderWidth: Double?
 }
 
 

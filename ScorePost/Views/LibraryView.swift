@@ -15,6 +15,9 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     private enum ImportKind { case logos, font, overlays, sponsors, icons, package }
 
+    /// Back to the editor (the Library is opened from the Settings).
+    var onClose: (() -> Void)? = nil
+
     @Environment(\.modelContext) private var context
     @Query(sort: \Team.name) private var allTeams: [Team]
     @Query(sort: \MaskItem.name) private var masks: [MaskItem]
@@ -185,6 +188,11 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .toolbar {
+                if onClose != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Done") { onClose?() }
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     LeagueSwitcher { LeagueScope.setCurrent($0) }
                 }

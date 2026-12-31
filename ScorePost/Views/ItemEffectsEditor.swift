@@ -16,7 +16,7 @@ struct ItemEffectsEditor: View {
     @State private var showIconPicker: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        KitSection("Decoration", key: "element.decoration", open: false) {
             KitRow("Capitals") { Toggle("Capitals", isOn: flag(\.uppercase)).labelsHidden() }
             KitRow("Shadow") { Toggle("Shadow", isOn: flag(\.shadow)).labelsHidden() }
             KitRow("Lines left and right") { Toggle("Lines left and right", isOn: flag(\.rules)).labelsHidden() }

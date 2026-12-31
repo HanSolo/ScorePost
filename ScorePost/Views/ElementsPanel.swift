@@ -288,50 +288,44 @@ extension ControlsPanel {
     func scoreInspector(home: Bool) -> some View {
         let boxOn: Bool = project.textSettings.scoreBox == true
         let title: String = home ? "Home" : "Away"
-        let settings: TextStyleSettings = project.textSettings
-        let gradientOn: Bool = (home ? settings.homeScoreGradient : settings.awayScoreGradient) == true
-        let glowOn: Bool = (home ? settings.homeScoreGlowHex : settings.awayScoreGlowHex) != nil
+        let key: String = home ? ItemKey.homeScore : ItemKey.awayScore
         return VStack(alignment: .leading, spacing: 12) {
             scoreRow(title, home: home, boxOn: boxOn)
-            gradientRow(title, home: home)
-            if gradientOn {
-                sizeSlider("Gradient", value: glowBinding(\.scoreGradientAmount, default: 0.4), range: 0.1...0.8, reset: 0.4)
+            KitSection("Layout", key: "element.layout", open: false) {
+                partEffects(key: key, text: false, section: .layout)
             }
-            glowRow(title, home: home)
-            if glowOn {
-                sizeSlider("Glow size", value: glowBinding(\.scoreGlowSize, default: 1.0), range: 0.3...2.0, reset: 1.0)
-                sizeSlider("Spread", value: glowBinding(\.scoreGlowSpread, default: 1.0), range: 0.2...2.0, reset: 1.0)
-                sizeSlider("Strength", value: glowBinding(\.scoreGlowOpacity, default: 0.6), range: 0.1...1.0, reset: 0.6)
+            KitSection("Glow and gradient", key: "element.effects", open: false) {
+                partEffects(key: key, text: false, gradient: true, section: .effects)
             }
 
-            Divider()
-            Text("Both scores").font(.subheadline.weight(.semibold))
-            sizeSlider("Score size", value: $project.textSettings.scoreScale, range: 0.2...1.0)
-            KitRow("Font") {
-                fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
-                    Picker("Score font", selection: $project.scoreFontChoice) {
-                        Text("Same as title").tag(String?.none)
-                        Text("System").tag(String?.some(""))
-                        ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+            sizeSlider("Score size (both)", value: $project.textSettings.scoreScale, range: 0.2...1.0)
+            KitSection("Font, box and border (both)", key: "element.scoreshared", open: false) {
+                KitRow("Font") {
+                    fontMenu(label: fontLabel(project.scoreFontChoice, same: "Same as title")) {
+                        Picker("Score font", selection: $project.scoreFontChoice) {
+                            Text("Same as title").tag(String?.none)
+                            Text("System").tag(String?.some(""))
+                            ForEach(fontManager.allFonts) { Text($0.displayName).tag(String?.some($0.postScriptName)) }
+                        }
                     }
                 }
-            }
-            KitRow("Colored box behind the scores") {
-                Toggle("Colored box behind the scores", isOn: scoreBoxBinding).labelsHidden()
-            }
-            if !boxOn {
-                KitRow("Border") {
-                    ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
-                        .labelsHidden()
-                        .disabled(!project.textSettings.outline)
-                    Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                KitRow("Colored box behind the scores") {
+                    Toggle("Colored box behind the scores", isOn: scoreBoxBinding).labelsHidden()
+                }
+                if !boxOn {
+                    KitRow("Border") {
+                        ColorPicker("Border color", selection: colorBinding(\.strokeHex), supportsOpacity: false)
+                            .labelsHidden()
+                            .disabled(!project.textSettings.outline)
+                        Toggle("Border", isOn: $project.textSettings.outline).labelsHidden()
+                    }
+                }
+                if !boxOn, project.textSettings.outline || project.partLook(ItemKey.homeScore).outlined == true
+                    || project.partLook(ItemKey.awayScore).outlined == true {
+                    sizeSlider("Border and line width", value: sharedBorderWidth, range: 0.2...2.0, reset: 1.0)
                 }
             }
-            if !boxOn, project.textSettings.outline || project.textSettings.homeScoreOutlined == true
-                || project.textSettings.awayScoreOutlined == true {
-                sizeSlider("Border and line width", value: sharedBorderWidth, range: 0.2...2.0, reset: 1.0)
-            }
-            InfoNote(text: "Both scores always have the same size: the size at which the longer score fits. Size, font, box, border, gradient strength and glow settings are shared; the colors, filled/outlined, gradient and glow switches are for each score.")
+            InfoNote(text: "Both scores always have the same size: the size at which the longer score fits. Size, font, box on/off and border are shared; color, filled/outlined, tilt, glow and gradient are for each score.")
         }
     }
 
@@ -345,6 +339,19 @@ extension ControlsPanel {
             }
             .pickerStyle(.segmented)
             logoScaleSliders(home: home, away: away)
+            KitSection("Border, tilt and glow", key: "element.tiltglow", open: false) {
+                if home {
+                    if away { Text("Home logo").font(.subheadline.weight(.semibold)) }
+                    partEffects(key: ItemKey.homeLogo, text: false, section: .layout)
+                    partEffects(key: ItemKey.homeLogo, text: false, section: .effects)
+                }
+                if away {
+                    if home { Divider() }
+                    if home { Text("Away logo").font(.subheadline.weight(.semibold)) }
+                    partEffects(key: ItemKey.awayLogo, text: false, section: .layout)
+                    partEffects(key: ItemKey.awayLogo, text: false, section: .effects)
+                }
+            }
             if kind == .gameDay && project.namesMode != .off {
                 Divider()
                 Text("Team names").font(.subheadline.weight(.semibold))
@@ -359,9 +366,17 @@ extension ControlsPanel {
             if second {
                 sponsorRow("2nd sponsor", sponsor: project.activeSponsor2, pick: pickSponsor2)
                 sizeSlider("Size", value: $project.sponsor2Scale, range: 0.08...0.5, reset: 0.22)
+                KitSection("Border, tilt and glow", key: "element.tiltglow", open: false) {
+                    partEffects(key: ItemKey.sponsor2, text: false, section: .layout)
+                    partEffects(key: ItemKey.sponsor2, text: false, section: .effects)
+                }
             } else {
                 sponsorRow("Sponsor", sponsor: project.activeSponsor, pick: pickSponsor)
                 sizeSlider("Size", value: $project.sponsorScale, range: 0.08...0.5, reset: 0.22)
+                KitSection("Border, tilt and glow", key: "element.tiltglow", open: false) {
+                    partEffects(key: ItemKey.sponsor, text: false, section: .layout)
+                    partEffects(key: ItemKey.sponsor, text: false, section: .effects)
+                }
             }
         }
     }

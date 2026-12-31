@@ -242,14 +242,15 @@ private struct SlotView: View {
         }
         .opacity(slot.kind == .number ? (project.textSettings.numberOpacity ?? 0.3) : 1.0)
         .frame(width: r.width, height: r.height)
+        .rotationEffect(.degrees(slot.style.angle ?? 0))
         .offset(x: r.minX, y: r.minY)
     }
 
     @ViewBuilder
     private func content(_ r: CGRect) -> some View {
         switch slot.kind {
-            case .homeLogo  : logo(project.homeTeam)
-            case .awayLogo  : logo(project.awayTeam)
+            case .homeLogo  : glowed(logo(project.homeTeam, r), r)
+            case .awayLogo  : glowed(logo(project.awayTeam, r), r)
             case .homeScore : text("\(project.homeScore)", r)
             case .awayScore : text("\(project.awayScore)", r)
             case .title     : text(project.title, r)
@@ -270,29 +271,53 @@ private struct SlotView: View {
                 }
             case .versus    : text(project.versusText, r)
             case .separator : Rectangle().fill(Color(hex: slot.style.fillHex))
-            case .sponsor   : sponsorImage(project.activeSponsor)
-            case .sponsor2  : sponsorImage(project.activeSponsor2)
+            case .sponsor   : glowed(sponsorImage(project.activeSponsor, r), r)
+            case .sponsor2  : glowed(sponsorImage(project.activeSponsor2, r), r)
             default         : text(project.player.text(for: slot.kind), r)
         }
     }
 
+    /// A logo or sponsor image, with a colored border that follows its shape (the transparent PNG edge): copies of the
+    /// image, filled with the border color, are placed around it in a circle, and the image itself goes on top.
     @ViewBuilder
-    private func sponsorImage(_ sponsor: SponsorRef?) -> some View {
-        if let sponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
+    private func borderedImage(_ image: UIImage, _ r: CGRect) -> some View {
+        if let hex = slot.style.logoBorderHex {
+            let radius: CGFloat = max(min(r.width, r.height) * 0.03 * CGFloat(slot.style.logoBorderWidth ?? 1.0), 0.5)
+            let color: Color = Color(hex: hex)
+            ZStack {
+                ForEach(0..<32, id: \.self) { (index: Int) in
+                    let angle: Double = Double(index) / 32.0 * 2.0 * Double.pi
+                    Image(uiImage: image)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(color)
+                        .offset(x: CGFloat(cos(angle)) * radius, y: CGFloat(sin(angle)) * radius)
+                }
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            }
+        } else {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
+        }
+    }
+
+    @ViewBuilder
+    private func sponsorImage(_ sponsor: SponsorRef?, _ r: CGRect) -> some View {
+        if let sponsor, let image = LogoStore.shared.image(named: sponsor.fileName) {
+            borderedImage(image, r)
         } else {
             Color.clear
         }
     }
 
     @ViewBuilder
-    private func logo(_ team: TeamRef?) -> some View {
+    private func logo(_ team: TeamRef?, _ r: CGRect) -> some View {
         if let team, let image = LogoStore.shared.image(named: team.logoFileName) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
+            borderedImage(image, r)
         } else if let team, !team.name.isEmpty {
             // No logo: the name stands in its place
             let ts: TextStyleSettings = project.textSettings
@@ -323,6 +348,19 @@ private struct SlotView: View {
             .shadow(color: color.opacity(strength * 0.55), radius: radius * (1.0 + 3.0 * spread)))
     }
 
+    /// A logo or sponsor with its glow: three soft shadows in the glow color, which follow the shape of the image.
+    private func glowed<V: View>(_ view: V, _ r: CGRect) -> AnyView {
+        guard let hex = slot.style.glowHex else { return AnyView(view) }
+        let radius: CGFloat = min(r.width, r.height) * 0.05 * CGFloat(slot.style.glowSize ?? 1.0)
+        let spread: CGFloat = CGFloat(min(max(slot.style.glowSpread ?? 1.0, 0.2), 2.0))
+        let strength: Double = min(max(slot.style.glowOpacity ?? 0.6, 0.05), 1.0)
+        let color: Color = Color(hex: hex)
+        return AnyView(view
+            .shadow(color: color.opacity(strength), radius: radius)
+            .shadow(color: color.opacity(strength * 0.8), radius: radius * (1.0 + 1.2 * spread))
+            .shadow(color: color.opacity(strength * 0.55), radius: radius * (1.0 + 3.0 * spread)))
+    }
+
     private func plainText(_ original: String, _ r: CGRect) -> AnyView {
         let item: ItemStyle? = slot.style.item
         let string: String = item?.uppercase == true ? original.uppercased() : original
@@ -332,15 +370,18 @@ private struct SlotView: View {
         if slot.kind.isStatValue, let shared = statValueSize { fontSize = shared }
         if slot.kind.isStatLabel, let shared = statLabelSize { fontSize = shared }
         if (slot.kind == .firstName || slot.kind == .lastName) && nameShrink < 1 { fontSize *= nameShrink }
-        if let item, item.needsStyledRendering, !isScore {
+        let wrapsHere: Bool = slot.style.wrap == true && (item?.canWrap ?? true)
+        if let item, item.needsStyledRendering, !isScore, !wrapsHere {
             return AnyView(StyledText(text: string, fontName: project.fontName(for: slot.kind), fontSize: fontSize,
                                       fill: Color(hex: slot.style.fillHex),
                                       stroke: slot.style.strokeHex.map { Color(hex: $0) },
                                       strokeFraction: CGFloat(slot.style.strokeWidth),
                                       hollow: slot.style.hollow == true,
-                                      item: item, size: r.size))
+                                      item: item, size: r.size, alignment: TextAlign(slot.style.align),
+                                      gradientAmount: slot.style.gradientAmount))
         }
-        return AnyView(OutlinedText(text        : string,
+        let wrapShadow: Bool = wrapsHere && item?.shadow == true
+        let drawn: OutlinedText = OutlinedText(text        : string,
                             fontName    : project.fontName(for: slot.kind),
                             fontSize    : fontSize,
                             fill        : Color(hex: slot.style.fillHex),
@@ -348,8 +389,15 @@ private struct SlotView: View {
                             strokeWidth : fontSize * slot.style.strokeWidth,
                             size        : r.size,
                             shrinkToFit : !isScore,
-                            gradientAmount: isScore ? slot.style.gradientAmount : nil,
-                            hollow      : slot.style.hollow == true))
+                            tracking    : wrapsHere ? CGFloat(item?.tracking ?? 0) * fontSize : 0,
+                            gradientAmount: slot.style.gradientAmount,
+                            hollow      : slot.style.hollow == true,
+                            alignment   : TextAlign(slot.style.align),
+                            wrap        : slot.style.wrap == true)
+        if wrapShadow {
+            return AnyView(drawn.shadow(color: Color.black.opacity(0.55), radius: fontSize * 0.12, x: 0, y: fontSize * 0.06))
+        }
+        return AnyView(drawn)
     }
 }
 

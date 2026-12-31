@@ -66,7 +66,7 @@ struct SponsorPickerSheet: View {
             .overlay {
                 if sponsors.isEmpty {
                     ContentUnavailableView("No sponsors yet", systemImage: "photo",
-                                           description: Text("Import sponsor logos in the Library tab."))
+                                           description: Text("Import sponsor logos in the Library (Settings)."))
                         .allowsHitTesting(false)
                 }
             }

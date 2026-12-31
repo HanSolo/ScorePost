@@ -134,18 +134,28 @@ struct ControlsPanel: View {
 
     /// The grip above the panel: drag up or down to make the panel taller or smaller (a tap does nothing:
     /// quick taps on the arrow buttons above it used to hit it by accident).
+    /// In Design mode the empty space left of the grip holds undo, redo and compare: they cover nothing of the preview.
     var handle: some View {
-        Capsule()
-            .fill(Color.secondary.opacity(0.5))
-            .frame(width: 44, height: 5)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 12).onEnded { (value: DragGesture.Value) in
-                if value.translation.height < -20 { panelSize = min(2, panelSize + 1) }
-                else if value.translation.height > 20 { panelSize = max(0, panelSize - 1) }
-            })
-            .accessibilityLabel("Resize the panel")
+        ZStack {
+            Capsule()
+                .fill(Color.secondary.opacity(0.5))
+                .frame(width: 44, height: 5)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 12).onEnded { (value: DragGesture.Value) in
+                    if value.translation.height < -20 { panelSize = min(2, panelSize + 1) }
+                    else if value.translation.height > 20 { panelSize = max(0, panelSize - 1) }
+                })
+                .accessibilityLabel("Resize the panel")
+            if designMode {
+                HStack {
+                    EditBar(project: project, size: 28)
+                    Spacer()
+                }
+                .padding(.leading, 12)
+            }
+        }
     }
 
     var toolBar: some View {
@@ -408,54 +418,24 @@ struct ControlsPanel: View {
             })
         return VStack(alignment: .leading, spacing: 10) {
                 sizeSlider("Size", value: size, range: range, reset: reset)
-                if rotatable {
-                    Picker("Rotation", selection: turns) {
-                        Text("0°").tag(0)
-                        Text("90°").tag(1)
-                        Text("180°").tag(2)
-                        Text("270°").tag(3)
+                HStack(spacing: 10) {
+                    Picker("Style", selection: outlined) {
+                        Text("Filled").tag(false)
+                        Text("Outlined").tag(true)
                     }
                     .pickerStyle(.segmented)
-                }
-                HStack(spacing: 8) {
-                    Text("Color")
-                    Spacer(minLength: 8)
                     if project.partLook(key).fillHex != nil {
-                        Button("Use shared color") {
+                        Button {
                             var style: PartStyle = project.partLook(key)
                             style.fillHex = nil
                             project.setPartLook(style, key: key)
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward.circle")
                         }
-                        .font(.caption)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Use shared color")
                     }
                     ColorPicker("Color", selection: colorBinding, supportsOpacity: false).labelsHidden()
-                }
-                Picker("Style", selection: outlined) {
-                    Text("Filled").tag(false)
-                    Text("Outlined").tag(true)
-                }
-                .pickerStyle(.segmented)
-                if !outlined.wrappedValue {
-                    HStack(spacing: 8) {
-                        Text("Border")
-                        Spacer(minLength: 8)
-                        if project.partLook(key).strokeHex != nil {
-                            Button("Use shared color") {
-                                var style: PartStyle = project.partLook(key)
-                                style.strokeHex = nil
-                                project.setPartLook(style, key: key)
-                            }
-                            .font(.caption)
-                        }
-                        ColorPicker("Border color", selection: borderColor, supportsOpacity: false)
-                            .labelsHidden()
-                            .disabled(!borderOn.wrappedValue)
-                        Toggle("Border", isOn: borderOn).labelsHidden()
-                    }
-                }
-                if outlined.wrappedValue || borderOn.wrappedValue {
-                    sizeSlider(outlined.wrappedValue ? "Line width" : "Border width", value: borderWidth,
-                               range: 0.2...2.0, reset: project.textSettings.borderWidth ?? 1.0)
                 }
                 HStack(spacing: 8) {
                     Text("Font")
@@ -468,53 +448,215 @@ struct ControlsPanel: View {
                         }
                     }
                 }
+                KitSection(outlined.wrappedValue ? "Line" : "Border", key: "element.border", open: false) {
+                    if !outlined.wrappedValue {
+                        HStack(spacing: 8) {
+                            Text("Border")
+                            Spacer(minLength: 8)
+                            if project.partLook(key).strokeHex != nil {
+                                Button("Use shared color") {
+                                    var style: PartStyle = project.partLook(key)
+                                    style.strokeHex = nil
+                                    project.setPartLook(style, key: key)
+                                }
+                                .font(.caption)
+                            }
+                            ColorPicker("Border color", selection: borderColor, supportsOpacity: false)
+                                .labelsHidden()
+                                .disabled(!borderOn.wrappedValue)
+                            Toggle("Border", isOn: borderOn).labelsHidden()
+                        }
+                    }
+                    if outlined.wrappedValue || borderOn.wrappedValue {
+                        sizeSlider(outlined.wrappedValue ? "Line width" : "Border width", value: borderWidth,
+                                   range: 0.2...2.0, reset: project.textSettings.borderWidth ?? 1.0)
+                    }
+                }
+                KitSection("Layout", key: "element.layout", open: false) {
+                    if rotatable {
+                        Picker("Rotation", selection: turns) {
+                            Text("0°").tag(0)
+                            Text("90°").tag(1)
+                            Text("180°").tag(2)
+                            Text("270°").tag(3)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    partEffects(key: key, text: true, wrappable: canWrapText(key), section: .layout)
+                }
+                KitSection("Glow and gradient", key: "element.effects", open: false) {
+                    partEffects(key: key, text: true, wrappable: canWrapText(key), section: .effects)
+                }
                 inner
             }
     }
 
-    /// Gradient in the digits of one score (lighter at the top, darker at the bottom, around the digit color).
-    func gradientRow(_ title: String, home: Bool) -> some View {
-        let on: Binding<Bool> = outlinedBinding(home ? \.homeScoreGradient : \.awayScoreGradient)
-        return HStack(spacing: 12) {
-            Text("\(title) gradient").frame(width: 110, alignment: .leading)
-            Toggle("\(title) gradient", isOn: on).labelsHidden()
-            Spacer()
-        }
+    /// false for the address and for Game Day texts with a plate, icon, side lines or a two-colored word:
+    /// they are drawn in one line, so the wrap switch would do nothing.
+    func canWrapText(_ key: String) -> Bool {
+        if key == ItemKey.address { return false }
+        if project.template.kind == .gameDay { return project.itemStyle(key).canWrap }
+        return true
     }
 
-    /// Glow of one score: on/off and its color (default orange-red).
-    func glowRow(_ title: String, home: Bool) -> some View {
-        let hexBinding: Binding<String?> = Binding<String?>(
-            get: { home ? project.textSettings.homeScoreGlowHex : project.textSettings.awayScoreGlowHex },
-            set: { (value: String?) in
-                var settings: TextStyleSettings = project.textSettings
-                if home { settings.homeScoreGlowHex = value } else { settings.awayScoreGlowHex = value }
-                project.textSettings = settings
+    /// A binding to one optional field of the own look of a part (a text, logo or sponsor).
+    func partValue<T>(_ key: String, _ path: WritableKeyPath<PartStyle, T?>) -> Binding<T?> {
+        Binding<T?>(
+            get: { project.partLook(key)[keyPath: path] },
+            set: { (value: T?) in
+                var style: PartStyle = project.partLook(key)
+                style[keyPath: path] = value
+                project.setPartLook(style, key: key)
             })
-        let on: Binding<Bool> = Binding<Bool>(
-            get: { hexBinding.wrappedValue != nil },
-            set: { (value: Bool) in hexBinding.wrappedValue = value ? (hexBinding.wrappedValue ?? "#FF3B1F") : nil })
-        let color: Binding<Color> = Binding<Color>(
-            get: { Color(hex: hexBinding.wrappedValue ?? "#FF3B1F") },
-            set: { (value: Color) in hexBinding.wrappedValue = value.hexString })
-        return HStack(spacing: 12) {
-            Text("\(title) glow").frame(width: 90, alignment: .leading)
-            Toggle("\(title) glow", isOn: on).labelsHidden()
-            ColorPicker("\(title) glow color", selection: color, supportsOpacity: false)
-                .labelsHidden()
-                .disabled(!on.wrappedValue)
-            Spacer()
-        }
     }
 
-    func glowBinding(_ keyPath: WritableKeyPath<TextStyleSettings, Double?>, default fallback: Double) -> Binding<Double> {
-        Binding<Double>(
-            get: { project.textSettings[keyPath: keyPath] ?? fallback },
+    /// Free rotation, glow and (for texts) a gradient of one element. The same for every text, logo and sponsor.
+    func partEffects(key: String, text: Bool, wrappable: Bool = true, gradient showGradient: Bool? = nil, section: PartSection) -> some View {
+        let align: Binding<String> = Binding<String>(
+            get: { project.partLook(key).align ?? "center" },
+            set: { (value: String) in
+                var style: PartStyle = project.partLook(key)
+                style.align = value == "center" ? nil : value
+                project.setPartLook(style, key: key)
+            })
+        let wrapOn: Binding<Bool> = Binding<Bool>(
+            get: { project.partLook(key).wrap == true },
+            set: { (value: Bool) in
+                var style: PartStyle = project.partLook(key)
+                style.wrap = value ? true : nil
+                project.setPartLook(style, key: key)
+            })
+        let boxWidth: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).boxWidth ?? 1.0 },
             set: { (value: Double) in
-                var settings: TextStyleSettings = project.textSettings
-                settings[keyPath: keyPath] = value
-                project.textSettings = settings
+                var style: PartStyle = project.partLook(key)
+                style.boxWidth = abs(value - 1.0) < 0.005 ? nil : value
+                project.setPartLook(style, key: key)
             })
+        let angleValue: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).angle ?? 0 },
+            set: { (value: Double) in
+                var style: PartStyle = project.partLook(key)
+                style.angle = abs(value) < 0.5 ? nil : value
+                project.setPartLook(style, key: key)
+            })
+        let glowHex: Binding<String?> = partValue(key, \.glowHex)
+        let glowOn: Binding<Bool> = Binding<Bool>(
+            get: { glowHex.wrappedValue != nil },
+            set: { (value: Bool) in glowHex.wrappedValue = value ? (glowHex.wrappedValue ?? "#FFFFFF") : nil })
+        let glowColor: Binding<Color> = Binding<Color>(
+            get: { Color(hex: glowHex.wrappedValue ?? "#FFFFFF") },
+            set: { (value: Color) in glowHex.wrappedValue = value.hexString })
+        let gradient: Binding<Double?> = partValue(key, \.gradient)
+        let gradientOn: Binding<Bool> = Binding<Bool>(
+            get: { gradient.wrappedValue != nil },
+            set: { (value: Bool) in gradient.wrappedValue = value ? (gradient.wrappedValue ?? 0.4) : nil })
+        let gradientAmount: Binding<Double> = Binding<Double>(
+            get: { gradient.wrappedValue ?? 0.4 },
+            set: { (value: Double) in gradient.wrappedValue = value })
+        let glowSize: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).glowSize ?? 1.0 },
+            set: { (value: Double) in
+                var style: PartStyle = project.partLook(key)
+                style.glowSize = value
+                project.setPartLook(style, key: key)
+            })
+        let glowSpread: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).glowSpread ?? 1.0 },
+            set: { (value: Double) in
+                var style: PartStyle = project.partLook(key)
+                style.glowSpread = value
+                project.setPartLook(style, key: key)
+            })
+        let glowStrength: Binding<Double> = Binding<Double>(
+            get: { project.partLook(key).glowOpacity ?? 0.6 },
+            set: { (value: Double) in
+                var style: PartStyle = project.partLook(key)
+                style.glowOpacity = value
+                project.setPartLook(style, key: key)
+            })
+        return VStack(alignment: .leading, spacing: 10) {
+            if section == .layout {
+            if text {
+                Picker("Align", selection: align) {
+                    Image(systemName: "text.alignleft").tag("left")
+                    Image(systemName: "text.aligncenter").tag("center")
+                    Image(systemName: "text.alignright").tag("right")
+                }
+                .pickerStyle(.segmented)
+                if wrappable {
+                    HStack(spacing: 8) {
+                        Text("Wrap into lines")
+                        Spacer(minLength: 8)
+                        Toggle("Wrap into lines", isOn: wrapOn).labelsHidden()
+                    }
+                }
+                if wrapOn.wrappedValue || align.wrappedValue != "center" {
+                    sizeSlider("Box width", value: boxWidth, range: 0.2...2.0, reset: 1.0)
+                }
+            }
+            AngleSlider(title: "Tilt", value: angleValue)
+            }
+            if section == .effects {
+            HStack(spacing: 8) {
+                Text("Glow")
+                Spacer(minLength: 8)
+                ColorPicker("Glow color", selection: glowColor, supportsOpacity: false)
+                    .labelsHidden()
+                    .disabled(!glowOn.wrappedValue)
+                Toggle("Glow", isOn: glowOn).labelsHidden()
+            }
+            if glowOn.wrappedValue {
+                sizeSlider("Glow size", value: glowSize, range: 0.3...2.0, reset: 1.0)
+                sizeSlider("Spread", value: glowSpread, range: 0.2...2.0, reset: 1.0)
+                sizeSlider("Strength", value: glowStrength, range: 0.1...1.0, reset: 0.6)
+            }
+            if !text {
+                let borderOn: Binding<Bool> = Binding<Bool>(
+                    get: { project.partLook(key).border == true },
+                    set: { (value: Bool) in
+                        var style: PartStyle = project.partLook(key)
+                        style.border = value ? true : nil
+                        project.setPartLook(style, key: key)
+                    })
+                let borderColor: Binding<Color> = Binding<Color>(
+                    get: { Color(hex: project.partLook(key).strokeHex ?? "#FFFFFF") },
+                    set: { (value: Color) in
+                        var style: PartStyle = project.partLook(key)
+                        style.strokeHex = value.hexString
+                        project.setPartLook(style, key: key)
+                    })
+                let borderWidth: Binding<Double> = Binding<Double>(
+                    get: { project.partLook(key).borderWidth ?? 1.0 },
+                    set: { (value: Double) in
+                        var style: PartStyle = project.partLook(key)
+                        style.borderWidth = abs(value - 1.0) < 0.005 ? nil : value
+                        project.setPartLook(style, key: key)
+                    })
+                HStack(spacing: 8) {
+                    Text("Border")
+                    Spacer(minLength: 8)
+                    ColorPicker("Border color", selection: borderColor, supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(!borderOn.wrappedValue)
+                    Toggle("Border", isOn: borderOn).labelsHidden()
+                }
+                if borderOn.wrappedValue {
+                    sizeSlider("Border width", value: borderWidth, range: 0.2...4.0, reset: 1.0)
+                }
+            }
+            if showGradient ?? text {
+                HStack(spacing: 8) {
+                    Text("Gradient")
+                    Spacer(minLength: 8)
+                    Toggle("Gradient", isOn: gradientOn).labelsHidden()
+                }
+                if gradientOn.wrappedValue {
+                    sizeSlider("Gradient", value: gradientAmount, range: 0.1...0.8, reset: 0.4)
+                }
+            }
+            }
+        }
     }
 
     /// One score: filled or outlined, the digit color and, with a box, the box color.
@@ -524,7 +666,7 @@ struct ControlsPanel: View {
             if boxOn {
                 Spacer()
             } else {
-                Picker(title, selection: outlinedBinding(home ? \.homeScoreOutlined : \.awayScoreOutlined)) {
+                Picker(title, selection: scoreOutlinedBinding(home: home)) {
                     Text("Filled").tag(false)
                     Text("Outlined").tag(true)
                 }
@@ -592,32 +734,43 @@ struct ControlsPanel: View {
                 })
     }
 
+    /// Filled or outlined digits of one score.
+    func scoreOutlinedBinding(home: Bool) -> Binding<Bool> {
+        let key: String = home ? "homeScore" : "awayScore"
+        return Binding<Bool>(
+            get: { project.partLook(key).outlined == true },
+            set: { (value: Bool) in
+                var style: PartStyle = project.partLook(key)
+                style.outlined = value ? true : nil
+                project.setPartLook(style, key: key)
+            })
+    }
+
     /// Digit color of one score; falls back to the shared score color.
     func ownScoreColorBinding(home: Bool) -> Binding<Color> {
-        Binding(get: {
-                    let settings: TextStyleSettings = project.textSettings
-                    let own: String? = home ? settings.homeScoreFillHex : settings.awayScoreFillHex
-                    return Color(hex: own ?? settings.scoreFillHex ?? settings.fillHex)
-                },
-                set: { newColor in
-                    var settings: TextStyleSettings = project.textSettings
-                    if home { settings.homeScoreFillHex = newColor.hexString } else { settings.awayScoreFillHex = newColor.hexString }
-                    project.textSettings = settings
-                })
+        let key: String = home ? "homeScore" : "awayScore"
+        return Binding<Color>(
+            get: {
+                let settings: TextStyleSettings = project.textSettings
+                return Color(hex: project.partLook(key).fillHex ?? settings.scoreFillHex ?? settings.fillHex)
+            },
+            set: { (newColor: Color) in
+                var style: PartStyle = project.partLook(key)
+                style.fillHex = newColor.hexString
+                project.setPartLook(style, key: key)
+            })
     }
 
     /// Box color of one score; falls back to the shared box color.
     func ownScoreBoxBinding(home: Bool) -> Binding<Color> {
-        Binding(get: {
-                    let settings: TextStyleSettings = project.textSettings
-                    let own: String? = home ? settings.homeScoreBoxHex : settings.awayScoreBoxHex
-                    return Color(hex: own ?? settings.scoreBoxHex ?? "#FFE600")
-                },
-                set: { newColor in
-                    var settings: TextStyleSettings = project.textSettings
-                    if home { settings.homeScoreBoxHex = newColor.hexString } else { settings.awayScoreBoxHex = newColor.hexString }
-                    project.textSettings = settings
-                })
+        let key: String = home ? "homeScore" : "awayScore"
+        return Binding<Color>(
+            get: { Color(hex: project.partLook(key).boxHex ?? project.textSettings.scoreBoxHex ?? "#FFE600") },
+            set: { (newColor: Color) in
+                var style: PartStyle = project.partLook(key)
+                style.boxHex = newColor.hexString
+                project.setPartLook(style, key: key)
+            })
     }
 
     /// Switching the box on also makes the digits black if the user has not chosen a digit color yet.
@@ -674,4 +827,10 @@ struct ControlsPanel: View {
             }
         }
     }
+}
+
+
+/// The two groups of the extra controls of an element: placement (align, text box, tilt) and effects (glow, gradient).
+enum PartSection {
+    case layout, effects
 }

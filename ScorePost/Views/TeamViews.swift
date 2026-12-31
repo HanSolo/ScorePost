@@ -65,7 +65,7 @@ struct TeamPickerSheet: View {
             .overlay {
                 if teams.isEmpty {
                     ContentUnavailableView("No teams yet", systemImage: "shield",
-                                           description: Text("Import logos or add a team in the Library tab."))
+                                           description: Text("Import logos or add a team in the Library (Settings)."))
                 }
             }
             .searchable(text: $search)

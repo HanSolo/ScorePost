@@ -43,6 +43,10 @@ struct StyledText: View {
     let item           : ItemStyle
     /// The frame of the slot.
     let size           : CGSize
+    /// Where the content sits in the frame.
+    var alignment      : TextAlign = .center
+    /// Gradient in the letters (nil = plain fill).
+    var gradientAmount : Double? = nil
 
     private struct Piece {
         var text   : String
@@ -136,7 +140,7 @@ struct StyledText: View {
                     radius: item.shadow == true ? fs * 0.12 : 0, x: 0, y: item.shadow == true ? fs * 0.06 : 0)
             if rules { ruleLine(fs) }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height, alignment: alignment.frameAlignment)
     }
 
     /// An SF Symbol, or an own icon ("icon:<id>"), which takes the text color unless it keeps its own colors.
@@ -173,6 +177,7 @@ struct StyledText: View {
     private func pieceView(_ piece: Piece, width: CGFloat, fontSize fs: CGFloat, tracking: CGFloat, height: CGFloat) -> some View {
         OutlinedText(text: piece.text, fontName: fontName, fontSize: fs, fill: piece.color, stroke: stroke,
                      strokeWidth: fs * strokeFraction, size: CGSize(width: width, height: height),
-                     shrinkToFit: false, tracking: tracking * fs, hollow: piece.hollow)
+                     shrinkToFit: false, tracking: tracking * fs,
+                     gradientAmount: piece.hollow ? nil : gradientAmount, hollow: piece.hollow)
     }
 }

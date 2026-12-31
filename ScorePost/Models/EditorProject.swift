@@ -295,8 +295,21 @@ final class EditorProject {
             result.slots[i].rect = r
         }
 
+        // Free rotation and glow of the logos and sponsors
+        for i in result.slots.indices where result.slots[i].kind.isLogo || result.slots[i].kind == .sponsor || result.slots[i].kind == .sponsor2 {
+            let own: PartStyle = ownLook(for: result.slots[i].kind)
+            result.slots[i].style.angle       = own.angle
+            result.slots[i].style.glowHex     = own.glowHex
+            result.slots[i].style.glowSize    = own.glowSize
+            result.slots[i].style.glowSpread  = own.glowSpread
+            result.slots[i].style.glowOpacity = own.glowOpacity
+            result.slots[i].style.logoBorderHex   = own.border == true ? (own.strokeHex ?? "#FFFFFF") : nil
+            result.slots[i].style.logoBorderWidth = own.borderWidth
+        }
+
         // Text color and size of this kind of post
         let ts = textSettings
+
         for i in result.slots.indices where !result.slots[i].kind.isLogo && result.slots[i].kind != .sponsor && result.slots[i].kind != .sponsor2 {
             let kind = result.slots[i].kind
             var style = result.slots[i].style
@@ -371,17 +384,14 @@ final class EditorProject {
                 result.slots[i].rect = r
             }
             if kind.isScore {
-                let isHome: Bool    = kind == .homeScore
-                let ownFill: String? = isHome ? ts.homeScoreFillHex : ts.awayScoreFillHex
-                let ownBox : String? = isHome ? ts.homeScoreBoxHex  : ts.awayScoreBoxHex
-                style.fillHex = ownFill ?? ts.scoreFillHex ?? ts.fillHex
-                let outlined: Bool? = isHome ? ts.homeScoreOutlined : ts.awayScoreOutlined
-                style.glowHex  = isHome ? ts.homeScoreGlowHex : ts.awayScoreGlowHex
-                style.glowSize = ts.scoreGlowSize
-                let gradientOn: Bool = (isHome ? ts.homeScoreGradient : ts.awayScoreGradient) == true
-                style.gradientAmount = gradientOn ? (ts.scoreGradientAmount ?? 0.4) : nil
-                style.glowSpread  = ts.scoreGlowSpread
-                style.glowOpacity = ts.scoreGlowOpacity
+                let ownBox : String? = own.boxHex
+                style.fillHex = own.fillHex ?? ts.scoreFillHex ?? ts.fillHex
+                let outlined: Bool? = own.outlined
+                style.glowHex     = own.glowHex
+                style.glowSize    = own.glowSize
+                style.glowSpread  = own.glowSpread
+                style.glowOpacity = own.glowOpacity
+                style.gradientAmount = own.gradient
                 if outlined == true, ts.scoreBox != true { style.hollow = true }
                 if ts.scoreBox == true {
                     // Colored box behind the digits: no outline, smaller digits so the box has room around them
@@ -390,7 +400,13 @@ final class EditorProject {
                     style.fontScale *= ScoreBoxMetrics.fontFactor
                 }
             }
+            style.angle = own.angle
             if !kind.isScore, kind != .separator {
+                style.glowHex     = own.glowHex
+                style.glowSize    = own.glowSize
+                style.glowSpread  = own.glowSpread
+                style.glowOpacity = own.glowOpacity
+                style.gradientAmount = own.gradient
                 if own.outlined ?? (ts.textOutlined == true) { style.hollow = true }
                 // Own border: on (own or shared color), off, or only another color for the border that is there anyway
                 if own.border == true {
@@ -426,6 +442,35 @@ final class EditorProject {
             if template.kind == .player, kind == .title {
                 let item: ItemStyle = itemStyle(ItemKey.playerTitle)
                 style.item = item == ItemStyle() ? nil : item
+            }
+            // Alignment, width of the frame and text box (wrapped lines). The frame stays centered on the same point.
+            style.align = own.align
+            let ownTurns: Int = ((own.turns ?? 0) % 4 + 4) % 4
+            if ownTurns == 0, kind != .separator, kind != .address, !kind.isScore, own.boxWidth != nil || own.wrap == true {
+                let canvas: CGSize = format.size
+                var r: NormalizedRect = result.slots[i].rect
+                let cx: Double = r.x + r.width / 2
+                let cy: Double = r.y + r.height / 2
+                let factor: Double = min(max(own.boxWidth ?? 1.0, 0.2), 3.0)
+                let newW: Double = max(min(r.width * factor, 2 * min(cx, 1 - cx)), 0.05)
+                if own.wrap == true, style.item?.canWrap ?? true {
+                    let heightPx: CGFloat = CGFloat(r.height) * canvas.height
+                    let fontPx: CGFloat = heightPx * CGFloat(style.fontScale)
+                    let raw: String = displayText(for: kind)
+                    let shown: String = style.item?.uppercase == true ? raw.uppercased() : raw
+                    let font: UIFont = ScoreFontFitter.uiFont(fontName(for: kind), size: fontPx)
+                    let lines: Int = max(GlyphLayout.wrap(text: shown, font: font, tracking: CGFloat(style.item?.tracking ?? 0) * fontPx,
+                                                          width: CGFloat(newW) * canvas.width).count, 1)
+                    let newHeightPx: CGFloat = max(CGFloat(lines) * GlyphLayout.lineHeight(font), 1)
+                    let newH: Double = Double(newHeightPx / canvas.height)
+                    r.y = cy - newH / 2
+                    r.height = newH
+                    style.fontScale = Double(fontPx / newHeightPx)
+                    style.wrap = true
+                }
+                r.x = cx - newW / 2
+                r.width = newW
+                result.slots[i].rect = r
             }
             // Rotated text (title, subtitle): the frame turns around its center. For a quarter turn it becomes
             // as long as the text, so the selection frame and the touch area fit the text.
@@ -497,6 +542,21 @@ final class EditorProject {
         textSettings = settings
     }
 
+    /// The text a slot shows (the same as the preview draws).
+    func displayText(for kind: SlotKind) -> String {
+        switch kind {
+            case .title                           : return title
+            case .dateTime                        : return dateString
+            case .time                            : return timeString
+            case .homeName                        : return homeTeam?.name ?? ""
+            case .awayName                        : return awayTeam?.name ?? ""
+            case .text1, .text2, .text3, .text4, .text5 : return extraText(for: kind)
+            case .address                         : return address
+            case .versus                          : return versusText
+            default                               : return player.text(for: kind)
+        }
+    }
+
     /// The key of the text part a slot belongs to in `ownLook`/`setOwnLook`: a Game Day item key, or a part key.
     private func lookKey(for kind: SlotKind) -> String? {
         template.kind == .gameDay ? kind.styleKey : kind.partKey
@@ -514,7 +574,10 @@ final class EditorProject {
         guard template.kind == .gameDay else { return part(key) }
         let item: ItemStyle = itemStyle(key)
         return PartStyle(fontName: item.fontName, scale: item.scale, outlined: item.outlined, fillHex: item.fillHex,
-                         border: item.border, strokeHex: item.strokeHex, borderWidth: item.borderWidth, turns: item.turns)
+                         border: item.border, strokeHex: item.strokeHex, borderWidth: item.borderWidth, turns: item.turns,
+                         angle: item.angle, glowHex: item.glowHex, glowSize: item.glowSize, glowSpread: item.glowSpread,
+                         glowOpacity: item.glowOpacity, gradient: item.gradient,
+                         align: item.align, wrap: item.wrap, boxWidth: item.boxWidth)
     }
 
     func setPartLook(_ look: PartStyle, key: String) {
@@ -528,6 +591,15 @@ final class EditorProject {
         item.strokeHex = look.strokeHex
         item.borderWidth = look.borderWidth
         item.turns     = look.turns
+        item.angle       = look.angle
+        item.glowHex     = look.glowHex
+        item.glowSize    = look.glowSize
+        item.glowSpread  = look.glowSpread
+        item.glowOpacity = look.glowOpacity
+        item.gradient    = look.gradient
+        item.align       = look.align
+        item.wrap        = look.wrap
+        item.boxWidth    = look.boxWidth
         setItemStyle(item, key: key)
     }
 
@@ -1046,6 +1118,8 @@ final class EditorProject {
     struct MoveItem: Identifiable {
         let target : MoveTarget
         let rect   : NormalizedRect
+        /// Free rotation of the element in degrees (the selection frame turns with it).
+        var angle  : Double = 0
         var id     : MoveTarget { target }
     }
 
@@ -1089,7 +1163,15 @@ final class EditorProject {
         guard let slots = variant?.slots else { return [] }
         return MoveTarget.allCases.compactMap { target in
             guard let r = unionRect(of: target, in: slots) else { return nil }
-            return MoveItem(target: target, rect: NormalizedRect(x: r.minX, y: r.minY, width: r.width, height: r.height))
+            // Only an element of one slot has an angle; a group (e.g. both logos) stays upright
+            let isGameDay: Bool = template.kind == .gameDay
+            let members: [Slot] = slots.filter { (slot: Slot) -> Bool in
+                slot.kind.moveTarget(isGameDay: isGameDay, freeLogos: freeLogos) == target
+            }
+            let angle: Double = members.count == 1 ? (members[0].style.angle ?? 0) : 0
+            return MoveItem(target: target,
+                            rect: NormalizedRect(x: r.minX, y: r.minY, width: r.width, height: r.height),
+                            angle: angle)
         }
     }
 

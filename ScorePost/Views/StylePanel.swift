@@ -190,7 +190,7 @@ struct SavedLooksView: View {
     @State private var name: String = ""
 
     var body: some View {
-        KitSection("Looks", key: "style.looks") {
+        KitSection("Looks", key: "style.looks", open: false) {
             VStack(alignment: .leading, spacing: 12) {
                 if project.template.kind == .gameDay { starterLooks }
 
