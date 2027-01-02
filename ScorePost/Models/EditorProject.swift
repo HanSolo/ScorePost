@@ -1851,6 +1851,48 @@ extension EditorProject {
         LookStore.save(looks)
     }
 
+    /// Halftime and final have the same elements, so they can also exchange their layout.
+    var canCopyLayout: Bool { template.kind == .halftime || template.kind == .final }
+
+    /// Like `copyStyle`, and also the layout: arrangement, logo sizes, separator, sponsor sizes, overlay, groups and the
+    /// positions of all elements. Only between halftime and final (same elements). Title text, teams, scores and the
+    /// sponsors themselves stay as they are on the target.
+    func copyStyleAndLayout(to target: TemplateKind) {
+        let isPair: Bool = (template.kind == .halftime && target == .final) || (template.kind == .final && target == .halftime)
+        guard isPair else { return }
+        let from: String = template.kind.rawValue
+        let to: String   = target.rawValue
+        copyStyle(to: target)
+
+        let source: KindLook = looks[from] ?? KindLook()
+        var dest: KindLook   = looks[to] ?? KindLook()
+        dest.mask          = source.mask
+        dest.orientation   = source.orientation
+        dest.separator     = source.separator
+        dest.showLogos     = source.showLogos
+        dest.logoSize      = source.logoSize
+        dest.homeLogoScale = source.homeLogoScale
+        dest.awayLogoScale = source.awayLogoScale
+        dest.showTitle     = source.showTitle
+        dest.sponsorScale  = source.sponsorScale
+        dest.sponsor2Scale = source.sponsor2Scale
+        dest.logosAbove    = source.logosAbove
+        looks[to] = dest
+        LookStore.save(looks)
+
+        let fromPrefix: String = "\(from)|"
+        let toPrefix: String   = "\(to)|"
+        var offsets: [String: SlotOffset] = textOffsets.filter { (entry: (key: String, value: SlotOffset)) -> Bool in
+            !entry.key.hasPrefix(toPrefix)
+        }
+        for (key, value) in textOffsets where key.hasPrefix(fromPrefix) {
+            offsets[toPrefix + String(key.dropFirst(fromPrefix.count))] = value
+        }
+        textOffsets = offsets
+        TextLayoutStore.save(textOffsets)
+        groupsByKind[to] = groupsByKind[from]
+    }
+
     // MARK: Quick actions
 
     /// Home and away swap places: teams and scores.

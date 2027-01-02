@@ -231,12 +231,19 @@ struct SavedLooksView: View {
                         ForEach(otherKinds, id: \.self) { (kind: TemplateKind) in
                             Button("Copy style to \(title(of: kind))") { project.copyStyle(to: kind) }
                         }
+                        if project.canCopyLayout {
+                            Divider()
+                            ForEach(otherKinds.filter { (kind: TemplateKind) -> Bool in kind == .halftime || kind == .final },
+                                    id: \.self) { (kind: TemplateKind) in
+                                Button("Copy style and layout to \(title(of: kind))") { project.copyStyleAndLayout(to: kind) }
+                            }
+                        }
                     } label: {
                         Label("Copy style to…", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.bordered)
                 }
-                InfoNote(text: "A saved look keeps colors, sizes, overlay and positions of this kind of post, but not texts, scores or photos. \"Copy style\" puts the text colors, fonts, sizes, effects, overlay darkness and photo look on another kind of post.")
+                InfoNote(text: "A saved look keeps colors, sizes, overlay and positions of this kind of post, but not texts, scores or photos. \"Copy style\" puts the text colors, fonts, sizes, effects, overlay darkness and photo look on another kind of post. Between Halftime and Final, \"Copy style and layout\" also copies the arrangement, logo sizes, groups and the positions of all elements.")
 
                 if project.template.kind == .gameDay {
                     Button("Back to plain design", systemImage: "arrow.counterclockwise", role: .destructive) {
